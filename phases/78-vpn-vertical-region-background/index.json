@@ -1,0 +1,30 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "78-vpn-vertical-region-background",
+  "steps": [
+    {
+      "step": 0,
+      "name": "restore-vertical-tunnels-region-background",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_vpn_presentation",
+          "tests.test_connector_rules",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

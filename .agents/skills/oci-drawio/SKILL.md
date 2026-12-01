@@ -99,7 +99,7 @@ provenance locally; never invent VCN-to-VCN transit or actual packet paths.
 
 IPSec connection boxes are actual API-owned containers, not inferred service
 panels. Respect tunnel parent IDs and measured header_height. Arrange tunnels
-as compact parallel rows inside their own VPN box. DRG links enter toward the
+in ONE vertical column, TOP TO BOTTOM, inside their actual VPN box with aligned center X within 8px and clear independent row approach lanes. DRG links enter toward the
 observed child tunnels; the VPN container connects outward to CPE. Keep CPE/DRG
 outside, with no duplicate VPN card or visible tunnel-to-parent ownership arrow.
 Unknown VPN owners do not become invented containers. Empty known VPNs retain
@@ -199,3 +199,11 @@ VCN parent and names. Last card bottom must be 12..40px above the VCN bottom
 Reserve the inner half against subnets and the outer half plus 12px in the actual
 compartment and neighboring frames. No other kind may cross its container.
 Do not move saved boxes automatically; new boundary scenes need fresh AI layout.
+
+External DRG/VCN, LPG/RPC Peering, VPN and FastConnect links may bend horizontally/vertically. Preserve existing DRG side directions and corridors, but never force equal glyph rows/center axes or stagger entire VCNs merely to keep these links straight. Keep internal LB/Backend Set/backend fanout and landing rules. For whitespace-only revisions, internal bends/detours cannot increase; external bends can increase if overall measured quality improves without safety/readability regressions. Earlier generic alignment/straight-wire guidance applies only to supplied connector_guides. No diagonal lines or automatic saved-plan repacking.
+
+The exact observed IPSec-to-CPE edge carries one native editable `Site-to-Site VPN` inline label per connection. Preserve tunnel children and actual VPN names/IPs; no new direct CPE-to-DRG wire or inferred on-premises frame. VPN groups use region-matching #F7F6F3 fill and Slate 100 (#697778) dashed boundary. This is project styling inspired by Oracle documentation, not an official mandated palette. Keep FastConnect styling and saved coordinates unchanged.
+
+VPN presentation uses a square-corner logical group with region-matching #F7F6F3 fill and Slate 100 (#697778) dashed boundary with the official Library.xml:211 lock SVG next to its bold native IPSec VPN/name header and white square tunnel cards. Preserve OCI parent identities and actual names/IPs. This is a project presentation convention inspired by OCI architecture diagrams, not an official VPN stencil. Fresh layouts MUST stack actual tunnel children vertically in one column; this overrides generic side-by-side fanout advice. Never silently rearrange saved coordinates.
+
+Reserve the supplied measured VPN header space and 50px title left inset. The lock is a native decoration, never a new resource or connector; keep all exact tunnel/CPE relations. Changed header footprints require fresh AI layout, never transplanted signatures. Avoid inline VPN label collisions with the title; keep CPE approach lanes beside the tunnel body where possible.

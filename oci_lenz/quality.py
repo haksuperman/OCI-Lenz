@@ -89,10 +89,13 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
         if not items[a]['container']:continue
         cell=cells[key];st=dict(p.split('=',1) for p in cell.get('style','').split(';') if '=' in p)
         size=float(st.get('fontSize',12));spacing=float(st.get('spacing',12));x,y,w,h=box(key)
+        left=spacing+float(st.get('spacingLeft',0))
         for i,line in enumerate(cell.get('value','').split('\n')):
-            if line:titles.append((key,(x+spacing,y+spacing+i*(size+4),min(max(0,w-2*spacing),text_width(line,size)),size+4)))
+            if line:titles.append((key,(x+left,y+spacing+i*(size+4),min(max(0,w-left-spacing),text_width(line,size)),size+4)))
     from .oke_badges import badge_rectangles
     titles.extend(badge_rectangles(root,box))
+    from .vpn_presentation import header_rectangles
+    titles.extend(header_rectangles(root,box))
     # XML anchor math can differ by ~1e-12 from stored bend coordinates.
     # Snap sub-micropixel noise before orthogonal intersection measurement.
     paths=[{**p,'points':[(round(x,6),round(y,6)) for x,y in p['points']]}
@@ -104,6 +107,8 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
     from .connector_rules import arrow_visibility
     visibility,head_focus=arrow_visibility(paths);focus.update(head_focus)
     intrusions=touched_titles=diagonal=bends=0;length=distance=0
+    internal_bends=0;internal_length=internal_distance=0
+    from .connector_rules import external_network
     for path in paths:
         points=path['points'];endpoints={path['source'],path['target']}
         segments=[(a,b) for a,b in zip(points,points[1:]) if math.dist(a,b)>1e-6]
@@ -112,7 +117,12 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
             length+=abs(a[0]-b[0])+abs(a[1]-b[1])
             direction='v' if abs(a[0]-b[0])<1e-6 else ('h' if abs(a[1]-b[1])<1e-6 else 'd')
             diagonal+=direction=='d';directions.append(direction)
-        bends+=sum(a!=b for a,b in zip(directions,directions[1:]))
+        turns=sum(a!=b for a,b in zip(directions,directions[1:]))
+        bends+=turns
+        if not external_network(path,nodes):
+            internal_bends+=turns
+            internal_length+=sum(abs(a[0]-b[0])+abs(a[1]-b[1]) for a,b in segments)
+            if points:internal_distance+=abs(points[0][0]-points[-1][0])+abs(points[0][1]-points[-1][1])
         if points:distance+=abs(points[0][0]-points[-1][0])+abs(points[0][1]-points[-1][1])
         for key,rectangle in cards.items():
             if key not in endpoints and any(intersects(a,b,rectangle) for a,b in segments):
@@ -150,6 +160,8 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
              'resource_intersections':intrusions,'title_intersections':touched_titles,
              'nonorthogonal_segments':diagonal,'spacing_violations':spacing_violations,
              'spacing_shortfall':round(shortfall,6),'edge_bends':bends,
+             'internal_edge_bends':internal_bends,
+             'internal_route_detour_ratio':round(max(0,internal_length/max(internal_distance,1)-1),6),
              'route_detour_ratio':round(max(0,length/max(distance,1)-1),6),
              'canvas_area':round(area,3),'canvas_area_ratio':round(area/max(1,leaf_area),6),
              'container_slack_ratio':round(slack/max(1,container_area),6)}
@@ -192,7 +204,7 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
                       ('network_alignment_error',.15),('worst_network_alignment_error',.20)):
         if metrics[key]>limit:issues.append(key)
     if metrics['unused_boundary_area_ratio']>.20:issues.append('unused_boundary_space')
-    return {'version':6,'scene_signature':scene['signature'],'status':'needs_review' if issues else 'clear','loss':round(loss,6),
+    return {'version':7,'scene_signature':scene['signature'],'status':'needs_review' if issues else 'clear','loss':round(loss,6),
             'metrics':metrics,'issues':issues,'focus':sorted(set(aliases[k] for k in focus if k in aliases)|{f['id'] for f in design['feedback']}),
             'design_feedback':design['feedback'],'connector_feedback':connector_issues}
 
@@ -212,7 +224,8 @@ def revision_decision(current,candidate,*,initial=None):
         return {'accepted':True,'reason':'clearer_connections'}
     # Compactness alone must not undo the accepted short orthogonal branches.
     # Keep readability repairs free to resolve genuine pre-existing deficits.
-    for field in ('edge_bends','route_detour_ratio'):
+    fields=('internal_edge_bends','internal_route_detour_ratio') if current['version']>=7 else ('edge_bends','route_detour_ratio')
+    for field in fields:
         if after.get(field,0)>before.get(field,0)+1e-6:return {'accepted':False,'reason':'regression_'+field}
     reference=(initial or current)['metrics']['canvas_area']
     if after['canvas_area']>reference*1.25:return {'accepted':False,'reason':'canvas_growth'}

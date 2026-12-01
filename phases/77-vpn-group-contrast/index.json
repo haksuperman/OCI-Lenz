@@ -1,0 +1,29 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "77-vpn-group-contrast",
+  "steps": [
+    {
+      "step": 0,
+      "name": "oracle-neutral-vpn-background",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_vpn_presentation",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

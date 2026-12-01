@@ -56,7 +56,10 @@ class VpnContainerTests(unittest.TestCase):
         s=sample();s['resources'].append({'id':'empty-vpn','kind':'ipsec','name':'Synthetic empty VPN'})
         s=prepare_display(s);xml=render(s);validate(xml,s);cells={c.get('id'):c for c in E.fromstring(xml).find('diagram').iter('mxCell')}
         self.assertEqual(cells['empty-vpn'].get('ociVPNContainer'),'1')
-        self.assertFalse(any(c.get('parent')=='empty-vpn' for c in cells.values()))
+        children=[c for c in cells.values() if c.get('parent')=='empty-vpn']
+        self.assertEqual(len(children),1)
+        self.assertEqual(children[0].get('ociVPNHeaderIcon'),'1')
+        self.assertIn('Library.xml:211',children[0].get('ociOfficialIcon',''))
 
     def test_drg_and_cpe_cannot_be_reparented_into_the_vpn(self):
         for kind in ('drg','cpe'):

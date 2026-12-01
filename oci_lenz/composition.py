@@ -156,25 +156,10 @@ def measure(scene,boxes):
         reversals+=reversed_flow
         if offset>16 or reversed_flow:
             feedback.append({'id':source,'issue':'flow_alignment','with':target,'offset':round(offset,2)})
-    network_errors=[]
-    def axis(source,target,axis_name,tolerance=8):
-        a,b=boxes[source],boxes[target];size='width' if axis_name=='x' else 'height'
-        desired=a[axis_name]+a[size]/2;actual=b[axis_name]+b[size]/2
-        error=max(0,abs(desired-actual)-tolerance)/max(170,a[size],b[size])
-        network_errors.append(error)
-        if error>.05:feedback.append({'id':target,'issue':'network_axis','with':source,
-                                      'axis':axis_name,'suggested_center':round(desired,2)})
-    peer_pairs={frozenset(g['endpoints']) for g in request.get('network_groups',[]) if g['kind']=='remote_peer'}
-    for group in request.get('network_groups',[]):
-        if group['kind']!='drg' or group['drg'] not in boxes:continue
-        owner=group['drg']
-        for field,kind in (('fastconnect_members','virtual_circuit'),('remote_members','rpc')):
-            members=[k for k in group.get(field,[]) if k in boxes and items[k]['kind']==kind]
-            if len(members)==1:
-                axis(owner,members[0],'x')
-                if kind=='rpc':
-                    unknown=[k for k in group.get(field,[]) if k in boxes and items[k]['kind']=='unknown']
-                    if len(unknown)==1 and frozenset((members[0],unknown[0])) in peer_pairs:axis(members[0],unknown[0],'x')
+    # External network links may bend: exact DRG/RPC/FC center alignment must
+    # not force otherwise independent VCN frames into a staggered arrangement.
+    # Retain zero-valued legacy counters for report readers. Side/corridor and
+    # actual routed-wire safety checks remain separate.
     metrics={'avoidable_whitespace_ratio':round(whitespace/max(1,container_area),6),
              'worst_container_whitespace_ratio':round(worst_whitespace,6),
              'excess_gap_ratio':round(excess_gaps/max(1,gap_axes),6),
@@ -182,8 +167,8 @@ def measure(scene,boxes):
              'alignment_error':round(alignment/max(1,align_pairs),6),
              'flow_alignment_error':round(flow_alignment/max(1,flow_count),6),
              'flow_reversals':reversals,
-             'network_alignment_error':round(sum(network_errors)/max(1,len(network_errors)),6),
-             'worst_network_alignment_error':round(max(network_errors,default=0),6)}
+             'network_alignment_error':0,
+             'worst_network_alignment_error':0}
     loss=(4*metrics['avoidable_whitespace_ratio']+2*worst_whitespace+metrics['excess_gap_ratio']+
           8*metrics['card_inflation_ratio']+4*metrics['alignment_error']+
           6*metrics['flow_alignment_error']+20*reversals+

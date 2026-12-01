@@ -1,0 +1,30 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "76-vpn-header-symbol",
+  "steps": [
+    {
+      "step": 0,
+      "name": "official-vpn-symbol-light-logical-group",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_vpn_presentation",
+          "tests.test_vpn",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

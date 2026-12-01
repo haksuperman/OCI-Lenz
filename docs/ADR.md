@@ -445,3 +445,39 @@ Update scene metadata, seeds, native validation, title/crop guidance and endpoin
 collision checks together. Migrate the synthetic DB regression fixture explicitly
 for the new geometry contract while retaining all DB conflict assertions. Never
 migrate customer plans silently or query missing VCNs to make the drawing fit.
+
+## 외부 네트워크 연결과 내부 백엔드 흐름 분리
+
+VCN 외부의 DRG·LPG/RPC Peering·VPN·FastConnect 연결에는 수평·수직 꺾임을
+허용한다. 직선을 만들기 위해 VCN 전체를 옮기거나 외부 아이콘의 행·중심축을
+일치시키지 않는다. DRG의 기존 방향·실제 부모·API 관계, 통로, 글자/리소스
+침범·사선·모호한 교차 검증은 유지한다. LB→Backend Set→Backend의 내부
+분기·도착 구조는 유지하며 여백 개선으로 내부 꺾임·우회가 늘면 거부한다.
+외부 꺾임 증가는 전체 측정 품질이 개선될 때 허용한다. 기존 저장 배치는 자동
+재배열하지 않으며 새 규칙을 배치에 반영하려면 AI로 새 배치를 생성한다.
+
+품질 보고서 v7은 전체 선 지표와 `internal_edge_bends`/`internal_route_detour_ratio`를 함께 기록한다. v6 보고서 비교는 기존 전체 선 보호를 유지하고 서로 다른 버전은 비교하지 않는다. 커넥터 규칙 v3은 외부 네트워크의 강제 행 정렬을 제외하며 v1/v2 저장 배치의 좌표도 그대로 재생한다.
+
+## VPN 표기 일관성
+
+VPN–CPE의 관측 `cpe_id` 연결선에는 편집 가능한 `Site-to-Site VPN` 라벨을
+선 중앙에 얹는다. VPN당 한 번 표시하고 터널별로 반복하지 않는다. 실제
+VPN 이름과 수집된 터널 이름/IP·부모는 유지한다. VPN 컨테이너는 리전과
+조화되는 회백색(#F7F6F3)·회색 테두리(#C8C5C0)를 쓰며 FastConnect는 유지한다.
+이 스타일은 Oracle 공식 VPN 예시의 선 위 표기 방식을 참고한 프로젝트 디자인이며
+Oracle이 규정한 공식 색상이라는 뜻은 아니다. 좌표/장면 서명을 바꾸지 않는다.
+
+근거: https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/overviewIPsec.htm
+원래 source/target/cpe_id/증거를 확인하는 표시 투영만 허용하며 리소스나 통신선을 새로 만들지 않는다.
+
+## VPN 프레임의 시각적 계층
+VPN 프레임은 각진 회색 외곽과 옅은 회색 배경, 기존 굵은 IPSec VPN/리소스명 제목으로 표시한다. 자식 터널은 흰색 사각 카드로 표현한다. VCN/Subnet의 주황 점선, FastConnect 스타일, API 부모와 관계는 바꾸지 않는다. 새 AI/진단 배치에서 가로 쌍 정렬을 우선하되 실제 개수와 통로가 우선이고 저장 좌표는 유지한다. 공식 VPN 박스 아이콘이 아니라 OCI 예시의 디자인 언어를 반영한 프로젝트 프레임이다.
+
+## VPN 공식 심볼 중심 표현
+VPN 프레임의 배경을 없애고 옅은 회색 점선으로 약화한다. 실제 VPN 제목 왼쪽에는 공식 Toolkit 항목 211의 lock SVG만 추출해 표시한다. 원본 샘플 선과 캡션은 관계로 취급하지 않는다. 심볼은 실제 VPN 부모의 native 장식으로 보존하며 헤더 폭/높이, routing/quality 장애물, 소속/잘림을 검증한다. 변경된 헤더 공간은 새 장면 서명/AI 배치에 반영한다. 사용자 저장 배치를 자동 수정하지 않는다.
+
+## VPN 내부 포함 관계 대비
+투명 배경으로 내부 터널 소속이 약해져 Oracle Redwood Neutral 30 #F1EFED 배경과 Slate 100 #697778 점선(0.8px)을 적용한다. 내부 터널의 흰색·공식 심볼·기존 좌표와 경로를 유지하며 새 AI/OCI 호출 없이 재렌더한다. 출처: https://www.oracle.com/a/ocom/docs/oracle-brand-guidelines.pdf#page=14 . 공식 VPN 전용 팔레트라는 주장은 하지 않는다.
+
+## VPN 세로 배치 복원과 배경 보정
+사용자 요구는 한 VPN 안에 터널이 위아래로 있는 구조이다. 이전 가로 우선 제안/구현을 취소하고 AI·스킬·진단 seed·새 배치 v4 검증에서 한 세로 열(중심 X 허용오차 8px)을 적용한다. 배경은 리전과 같은 #F7F6F3으로 바꾸고 기존 테두리·공식 심볼·흰색 터널 카드는 유지한다. 실제 결과는 다른 모든 리소스/프레임 위치를 고정한 범위 제한 AI 보정으로 VPN/터널만 수정한다. 기존 파일을 자동 이식/덮어쓰기하지 않고 별도 산출물로 생성한다.
