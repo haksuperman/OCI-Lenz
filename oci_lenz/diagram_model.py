@@ -51,4 +51,6 @@ def diagram_graph(snapshot):
         if r.get('backends_status')=='unavailable':r['backend_badge']='백엔드 조회 불가'
         elif count:r['backend_badge']='백엔드 대상 미확인 ('+str(count)+')'
         elif not r.get('backends') and r.get('backends_status')!='ok':r['backend_badge']='백엔드 조회 상태 미확인'
+    from .remote_regions import project
+    project(snapshot,nodes,edges)
     return nodes,edges

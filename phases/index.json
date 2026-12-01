@@ -275,6 +275,22 @@
     {
       "dir": "68-oke-pod-network-badge",
       "status": "pending"
+    },
+    {
+      "dir": "69-remote-peer-region",
+      "status": "pending"
+    },
+    {
+      "dir": "70-official-lpg-connectors",
+      "status": "pending"
+    },
+    {
+      "dir": "71-lpg-architecture-symbol",
+      "status": "pending"
+    },
+    {
+      "dir": "72-vcn-boundary-gateways",
+      "status": "pending"
     }
   ]
 }

@@ -324,7 +324,7 @@ reports PEERED but omits the peer ID → the peer remains explicitly unknown.
 Other attachment network types (beyond VCN/RPC/IPSec-tunnel/VirtualCircuit) are retained as references and recorded as
 unsupported endpoints; DRG route-policy evaluation is not implemented. DB catalog/PDB/Data Guard and Kubernetes workloads remain follow-up scope. IAM policies are never changed.
 
-DRG and RPC use official native toolkit icons; LPG uses a logical editable tag.
+DRG and RPC use official native toolkit icons; LPG uses the native official architecture routing symbol with its name below the icon.
 Attachment names/cards/frames are omitted from all diagram pages. Direct DRG
 links retain exact Attachment API-field provenance in native edge metadata and
 the original snapshot. Peering state and peer region stay in the information
@@ -861,3 +861,51 @@ LB/NLB와 게이트웨이 연결은 기존 실제 백엔드/Route Rule 근거만
 `oci-lenz draw --snapshot /tmp/oci-lenz-oke/snapshot.json --output /tmp/oci-lenz-oke-diagram`.
 새 OKE 정보 수집에는 collect를 다시 실행하고 새 인벤토리의 배치를 생성한다.
 Kubeconfig·Kubernetes API·SSH·태그/노드 메타데이터·OIDC 정보는 수집하지 않는다.
+
+## 조회 범위 밖 Remote Peering 리전 표시
+로컬 RPC 응답의 `peer_region_name`이 현재 리전과 다르고 유효한 리전 이름이면,
+범위 밖 피어 참조를 별도 `OCI Region / ap-tokyo-1` 같은 박스 안의
+`Remote Peering 연결 대상`으로 표시한다. 외부 박스는 조회 리전 박스와 같은
+배경의 독립 경계이며, 동일 리전 참조는 묶고 서로 다른 피어 연결점은 유지한다.
+공식 RPC 아이콘과 점선은 로컬 API가 참조한 연결을 뜻한다. 상대 VCN·DRG의
+이름이나 내부 구성, 통신 도달성을 확인했다는 뜻이 아니다.
+
+추가 리전/컴파트먼트 API 호출은 없다. 기존 스냅샷에 RPC 필드가 있으면
+재수집 없이 사용할 수 있다. 리전이 없거나 현재 리전과 같음/충돌/잘못된 값이면
+기존 미확인 표시를 유지한다. 이미 관측된 피어는 중복 생성하지 않는다.
+LPG 등 일반 미조회 대상은 범위 밖으로 추론하지 않는다. 원본 인벤토리와
+관계·근거는 유지하며 외부 경계와 연결점은 다이어그램 전용 표현이다.
+
+외부 리전 박스가 새로 생기는 스냅샷은 배치 구조가 바뀌므로 처음에는
+`--reuse-layout` 없이 새 AI 배치를 생성한다. 이후 저장한 배치는 재사용할 수 있다.
+가상 예제: `oci-lenz sample --scenario remote-regions --output /tmp/remote-regions`.
+공식 필드 근거: [RemotePeeringConnection](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/core/models/oci.core.models.RemotePeeringConnection.html).
+
+## LPG 아이콘과 연결선 접점
+LPG는 Oracle 공식 Local VCN Peering 그림의 청록색 원형 라우팅 심볼을 사용하며
+이름은 아이콘의 native 라벨로 표시한다. 라이브러리 entry 30의 벡터를 사용하지만
+리소스는 LPG 그대로이며 실제 VCN 소속과 API 관계를 유지한다.
+과거 LPG 태그 배치는 아이콘 높이가 추가되어 `--reuse-layout` 대신 새 배치 생성이
+필요하다. 콘솔 Network Visualizer의 보라색 LPG SVG는 사용하지 않는다.
+공통 접점 규칙은 중앙 측면에 한해 8px 이내의 작은 높이 차이를 흡수하며,
+분기별 독립 진입점과 장애물 회피는 유지한다. 큰 높이 차이는 직각 경로로 연결한다.
+이 규칙은 짧은 직각 꺾임을 줄이는 보정이다. 실제 사선 여부는 원본 좌표와
+Draw.io의 SVG 출력에서 별도로 확인하며, PNG의 시각적 기울기 원인을 추측해
+직선이라고 단정하지 않는다.
+
+LPG 간 peer_id 연결에는 별도 텍스트 상자가 아닌 native edge label로
+`Local Peering`을 선 중앙에 얹는다. 배경으로 라벨 뒤의 선을 가리며, 같은
+LPG 쌍의 양방향 API 참조에는 한 문구만 표시한다. 리소스·관계는 삭제하지 않는다.
+
+## VCN 경계의 게이트웨이 표시
+IGW·NAT Gateway·Service Gateway는 내부 서버처럼 보이지 않도록 VCN 오른쪽
+테두리에 아이콘 중심을 맞춰 세로로 모은다. 군집은 오른쪽 아래에 가깝게 두고
+이름은 아이콘 아래에 유지한다. 아이콘·라벨 뒤의 테두리는 배경으로 가린다.
+이는 그림 표현이며 실제 `vcn_id`, 부모·API 관계와 수집 범위는 바꾸지 않는다.
+
+이 세 유형에서 실제 VCN이 수집된 경우에만 경계 걸침을 허용한다. Subnet·Compute
+등의 일반 경계 검증은 유지하며, 바깥으로 나온 반쪽도 컴파트먼트 안에 들어가야
+한다. 이웃 VCN/리소스와 겹치거나 제목을 침범하면 배치 수정 대상으로 처리한다.
+확인되지 않은 VCN에 임의로 붙이지 않는다. 모든 페이지에 같은 규칙을 사용한다.
+이전 내부 배치는 구조 규칙이 달라 `--reuse-layout` 없이 새 배치를 생성해야 하며,
+새 배치로 생성한 이후에는 같은 snapshot/layout으로 재실행할 수 있다.

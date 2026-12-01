@@ -10,7 +10,7 @@ from .regional_services import REGIONAL_KINDS
 from .application_services import KINDS as APPLICATION_KINDS,primary_subnet,compartment_resource
 ROOT=Path(__file__).resolve().parents[1]
 if not (ROOT/'assets/oci/library.xml').exists(): ROOT=Path(sys.prefix)/'share/oci-lenz'
-ICONS={'oke_cluster':74,'file_system':10,'mount_target':10,'functions_application':2,'function':2,'api_gateway':79,'goldengate_deployment':51,'object_storage_bucket':11,'container_repository':75,'devops_project':85,'devops_repository':85,'devops_build_pipeline':85,'devops_deploy_pipeline':85,'devops_deploy_environment':85,'oci_cache':46,'nosql_table':46,'postgresql_db_system':0,'opensearch_cluster':49,'compute':3,'vnic':78,'vcn':17,'subnet':17,'lb':18,'nlb':18,'waf':102,'edge_waf':102,'route':29,'service':31,'internet':32,'nat':33,'nsg':114,'cpe':21,'drg':30,'rpc':34,'db_system':36,'db_node':35,'virtual_circuit':210,'cross_connect':210,'mysql_db_system':47,'autonomous_database':37,'autonomous_container_database':38,'autonomous_exadata_infrastructure':43,'autonomous_vm_cluster':44,'cloud_autonomous_vm_cluster':38,'exadata_infrastructure':44,'vm_cluster':44,'cloud_exadata_infrastructure':43,'cloud_vm_cluster':43,'exadata_db_system':43,'exadb_vm_cluster':43}
+ICONS={'lpg':30,'remote_peer':34,'oke_cluster':74,'file_system':10,'mount_target':10,'functions_application':2,'function':2,'api_gateway':79,'goldengate_deployment':51,'object_storage_bucket':11,'container_repository':75,'devops_project':85,'devops_repository':85,'devops_build_pipeline':85,'devops_deploy_pipeline':85,'devops_deploy_environment':85,'oci_cache':46,'nosql_table':46,'postgresql_db_system':0,'opensearch_cluster':49,'compute':3,'vnic':78,'vcn':17,'subnet':17,'lb':18,'nlb':18,'waf':102,'edge_waf':102,'route':29,'service':31,'internet':32,'nat':33,'nsg':114,'cpe':21,'drg':30,'rpc':34,'db_system':36,'db_node':35,'virtual_circuit':210,'cross_connect':210,'mysql_db_system':47,'autonomous_database':37,'autonomous_container_database':38,'autonomous_exadata_infrastructure':43,'autonomous_vm_cluster':44,'cloud_autonomous_vm_cluster':38,'exadata_infrastructure':44,'vm_cluster':44,'cloud_exadata_infrastructure':43,'cloud_vm_cluster':43,'exadata_db_system':43,'exadb_vm_cluster':43}
 
 def edge_label(edge):
     return edge['label'] or {'waf_protection':'Protects','edge_protection':'Configured origin','nsg_ids':'NSG','route_table_id':'Route table','api_backend':'Configured backend','api_gateway_id':'Deployment','application_id':'Application','mount_export':'Export','file_system_id':'File system','project_id':'Project','lb_id':'Backend set'}.get(edge['kind'],edge['kind'])
@@ -44,9 +44,12 @@ def icon(root, rid, kind, x,y,size=54):
     if not painted:raise ValueError('official icon contains no painted geometry')
     ox=min(r[0] for r in painted.values());oy=min(r[1] for r in painted.values())
     right=max(r[0]+r[2] for r in painted.values());bottom=max(r[1]+r[3] for r in painted.values())
+    if kind=='lpg':scale=size/max(right-ox,bottom-oy)
     group=E.SubElement(root,'mxCell',id=rid+'-icon',value='',style='group',vertex='1',parent=rid)
     if kind in APPLICATION_KINDS and kind in ICONS:group.set('ociOfficialIcon','Oracle OCI Library.xml:'+str(ICONS[kind])+' '+item['title'])
     if kind in REGIONAL_KINDS:group.set('ociOfficialIcon','Oracle OCI Library.xml:'+str(ICONS[kind])+' '+item['title'])
+    if kind=='lpg':group.set('ociOfficialIcon','Oracle OCI Library.xml:30 '+item['title']+' (LPG routing symbol as used in Oracle Local VCN Peering diagram)')
+    if kind=='remote_peer':group.set('ociOfficialIcon','Oracle OCI Library.xml:34 '+item['title'])
     if kind=='oke_cluster':group.set('ociOfficialIcon','Oracle OCI Library.xml:74 '+item['title'])
     if kind in ('oci_cache','nosql_table'):group.set('ociOfficialIcon','Oracle OCI Library.xml:46 NoSQL'+(' (Cache reuse per Oracle reference)' if kind=='oci_cache' else ''))
     if kind=='goldengate_deployment':group.set('ociOfficialIcon','Oracle OCI Library.xml:51 Database - GoldenGate')
@@ -108,6 +111,7 @@ def build_document(snapshot,detail_pages=False):
                     if owner in ids:ids.add(key)
             ids|={e['target'] for e in edges if e['kind']=='cpe_id' and e['source'] in ids and nodes[e['source']]['kind']=='ipsec'}
             if len(ids)==before:break
+        ids|={nodes[k]['remote_region_id'] for k in list(ids) if nodes[k]['kind']=='remote_peer'}
         diagram=E.SubElement(doc,'diagram',id=page,name=title)
         root=E.SubElement(E.SubElement(diagram,'mxGraphModel',page='0',background='#ffffff'),'root')
         E.SubElement(root,'mxCell',id='0');E.SubElement(root,'mxCell',id='1',parent='0')
@@ -174,6 +178,7 @@ def build_document(snapshot,detail_pages=False):
                 width=max(width,x+195)
             height=bottom+(45+((len(extras[v])+4)//5)*rowstep if extras[v] else 0)+25
             sizes[v]=(width,height)
+        unplaced=[key for key in unplaced if nodes[key]['kind'] not in ('remote_region','remote_peer')]
         # Only API compartment IDs determine compartment membership; display aliases.
         compartments={}
         for v in vcns: compartments.setdefault(nodes[v].get('compartment_id') or 'unspecified',[]).append(v)
@@ -212,6 +217,13 @@ def build_document(snapshot,detail_pages=False):
                 width=max(width,w+50)
         height=bottom+(45+((len(unplaced)+4)//5)*rowstep if unplaced else 0)+25
         setbox(region,'OCI Region / '+snapshot['scope']['region'],20,85,width,height,'1','region')
+        external_y=85
+        for key in sorted(k for k in ids if nodes[k]['kind']=='remote_region'):
+            members=sorted(k for k in ids if nodes[k].get('remote_region_id')==key)
+            for i,member in enumerate(members):
+                setbox(member,resource_label(nodes[member],width=30),24,64+i*rowstep,170,cardheight,key,'card')
+            eh=max(150,64+len(members)*rowstep)
+            setbox(key,nodes[key]['name'],width+116,external_y,250,eh,'1','region');external_y+=eh+24
         for key in sorted(k for k in ids if nodes[k]['kind'] in ('ipsec','cross_connect_group')):
             _,x,y,_,_,parent,_=specs[key];kind=nodes[key]['kind']
             child_kind,field,prefix=('ipsec_tunnel','ipsec_id','IPSec VPN / ') if kind=='ipsec' else ('cross_connect','cross_connect_group_id','FastConnect group / ')
@@ -232,6 +244,7 @@ def build_document(snapshot,detail_pages=False):
             else:style+='fillColor=#F7F6F3;strokeColor=#C8C5C0;verticalAlign=top;align=left;spacing=12;fontStyle=1;'
             c=E.SubElement(root,'mxCell',id=k,value=label,vertex='1',parent=parent,style=style)
             E.SubElement(c,'mxGeometry',x=str(x),y=str(y),width=str(w),height=str(h),**{'as':'geometry'})
+            if nodes.get(k,{}).get('kind')=='remote_region':c.set('ociExternalRegion','1')
             if kind=='ipsec':c.set('ociVPNContainer','1')
             if kind=='cross_connect_group':c.set('ociCrossConnectGroup','1')
             if kind=='card':icon(root,k,nodes[k]['kind'],58,10)
@@ -250,6 +263,7 @@ def build_document(snapshot,detail_pages=False):
             if e.get('attachment_ids'):
                 c.set('ociAttachmentIds',json.dumps(e['attachment_ids'],separators=(',',':')))
                 c.set('ociEvidence',e['evidence'])
+            if e['kind']=='peer_id' and nodes[e['target']]['kind']=='remote_peer':c.set('style',c.get('style')+'dashed=1;')
             if e['kind'] in ('vcn_id','subnet_id','instance_id') or (e['kind']=='subnet_ids' and nodes[e['source']].get('subnet_ids',[None])[0]==e['target']):
                 c.set('style',c.get('style')+'opacity=0;textOpacity=0;strokeOpacity=0;')
             elif e['kind'] in ('nsg_ids','route_table_id'):
@@ -283,6 +297,10 @@ def validate(xml,snapshot):
             if native is not None and compartment_resource(nodes[rid],nodes):
                 comp=nodes[rid].get('compartment_id') or 'unspecified'
                 if native.get('parent')!='layout-compartment-'+str(compartment_ids.index(comp)):raise ValueError(('NoSQL table' if nodes[rid]['kind']=='nosql_table' else 'Regional resource')+' must remain in its compartment outside VCNs')
+            if native is not None and nodes[rid]['kind']=='remote_region' and (native.get('parent')!='1' or native.get('ociExternalRegion')!='1'):
+                raise ValueError('External region reference must remain outside collected region')
+            if native is not None and nodes[rid]['kind']=='remote_peer' and native.get('parent')!=nodes[rid]['remote_region_id']:
+                raise ValueError('Remote peer region mismatch')
             if native is not None and nodes[rid]['kind']=='oke_cluster' and not compartment_resource(nodes[rid],nodes):
                 from .oke import network_parent
                 if native.get('parent')!=network_parent(nodes[rid],nodes):raise ValueError('OKE endpoint anchor mismatch')
@@ -312,13 +330,17 @@ def validate(xml,snapshot):
                 height=metrics['label_height']
                 top=float(options.get('spacingTop',0))
                 if top<0 or top+height>h:raise ValueError('native label exceeds card')
+        from .gateway_boundary import native_docked,native_width,validate_groups
+        validate_groups(page.find('mxGraphModel/root'),nodes)
         rectangles={}
         for rid in vertices:
             c=cellmap[rid]; parent=c.get('parent')
             if parent=='1' or c.get('visible')=='0': continue
             g=c.find('mxGeometry');pg=cellmap[parent].find('mxGeometry')
             x,y,w,h=(float(g.get(k,0)) for k in ('x','y','width','height'))
-            if x<0 or y<0 or x+w>float(pg.get('width')) or y+h>float(pg.get('height')):
+            docked=native_docked(c,nodes,cellmap)
+            w=native_width(rid,cellmap,nodes)
+            if not docked and (x<0 or y<0 or x+w>float(pg.get('width')) or y+h>float(pg.get('height'))):
                 raise ValueError('resource exceeds container; split inventory or adjust layout')
             for ox,oy,ow,oh in rectangles.setdefault(parent,[]):
                 if x<ox+ow and ox<x+w and y<oy+oh and oy<y+h:raise ValueError('overlapping resources')
@@ -340,7 +362,17 @@ def validate(xml,snapshot):
         expected_ids={'edge-'+str(i) for i,e in enumerate(edges) if e['source'] in ids and e['target'] in ids}
         if {c.get('id') for c in cells if c.get('edge')=='1'}!=expected_ids:raise ValueError('relationship IDs mismatch')
         actual={(c.get('source'),c.get('ociEvidenceTarget',c.get('target')),c.get('value')) for c in cells if c.get('edge')=='1'}
-        expected={(e['source'],e['target'],edge_label(e)) for e in edges if e['source'] in ids and e['target'] in ids}
+        from .peering_labels import local_label_values
+        local_labels=local_label_values(page.find('mxGraphModel/root'),nodes)
+        projected={c.get('id') for c in cells if c.get('ociLocalPeeringProjection')=='1'}
+        if projected and projected!=set(local_labels):raise ValueError('Local Peering label projection mismatch')
+        for i,e in enumerate(edges):
+            key='edge-'+str(i)
+            if key not in projected:continue
+            c=cellmap[key]
+            if e['kind']!='peer_id' or nodes[e['source']]['kind']!='lpg' or c.get('source')!=e['source'] or c.get('target')!=e['target'] or c.get('ociRelationKind')!='peer_id':
+                raise ValueError('Local Peering label must retain canonical peer evidence')
+        expected={(e['source'],e['target'],local_labels['edge-'+str(i)] if 'edge-'+str(i) in projected else edge_label(e)) for i,e in enumerate(edges) if e['source'] in ids and e['target'] in ids}
         if actual!=expected:raise ValueError('relationship mismatch')
     return True
 

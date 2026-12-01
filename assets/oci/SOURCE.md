@@ -10,8 +10,15 @@ Mapping (0-based library entries): VM=3, VCN/Subnet=17, LB=18, Route Table=29, S
 SHA-256: `e098244928cdd5257c1bc4696cf9f46fd289b4195208d699e5392bf79de69555`
 
 Additional mappings: DRG=30, RPC=34 (Networking - Remote Peering Gateway).
-The bundled toolkit has no dedicated LPG entry. LPG uses an editable logical name tag. Attachment cards are omitted from diagrams;
-their API references provide direct DRG links. No unrelated icon is substituted.
+The bundled toolkit has no separately named LPG entry. LPG uses the same native
+circular routing glyph as entry 30, matching Oracle's official Local VCN Peering
+architecture diagram: https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/localVCNpeering.htm
+The library calls entry 30 Dynamic Routing Gateway; this mapping is a visual
+reuse justified by Oracle's LPG diagram, not a conversion of LPG into a DRG.
+LPG keeps its own API identity, name, VCN parent and relationships. Painted bounds
+are normalized to a 54×54 icon; component vectors remain individually editable.
+No Console Network Visualizer purple LPG SVG is packaged or used.
+Attachment cards are omitted; their API references provide direct DRG links.
 
 Base Database mappings: DB System=36 (Database - Database System), DB Node=35
 (Database). Overview uses one System icon with its Display Name and Node IPs;
@@ -93,3 +100,7 @@ OKE uses official entry 74, Developer Services - Container Engine for Kubernetes
 as editable native vector cells. In a subnet the glyph represents that cluster's
 Kubernetes API endpoint, not Oracle's managed control-plane VMs. Unknown endpoint
 placement falls back to the known VCN or compartment; no substitute VM icon is used.
+
+Foreign RPC reference points reuse official entry 34, the same native symbol as
+local RPCs. External region frames are editable logical boundaries with the same
+style as the collected region, not invented VCN or DRG resources.

@@ -37,6 +37,7 @@ def boundary_space(scene,boxes,paths):
         end_x=min(right,max(rights,default=x+item['min_width']))
         end_y=min(bottom,max(bottoms,default=y+item['min_height']))
         min_height=min(p['height'],max(item['min_height'],header+padding))
+        if any(items[k].get('boundary_side')=='right' for k in children.get(key,[])):end_x=right
         end_x=min(right,max(end_x,left+item['min_width']))
         left=min(left,end_x-item['min_width'])
         end_y=min(bottom,max(end_y,top+min_height));top=min(top,end_y-min_height)
