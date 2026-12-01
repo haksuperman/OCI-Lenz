@@ -109,3 +109,25 @@ class BoundarySpaceTests(unittest.TestCase):
         heading=doc.find(".//mxCell[@id='notice']/mxGeometry")
         self.assertEqual(float(heading.get('y'))+float(heading.get('height'))+16,240)
         self.assertEqual(region.attrib,before)
+
+
+class ExternalBendRevisionTests(unittest.TestCase):
+    def reports(self):
+        before=dict(version=7,scene_signature='synthetic',loss=10,
+                    metrics=dict(canvas_area=1000,edge_bends=3,route_detour_ratio=.2,
+                                 internal_edge_bends=2,internal_route_detour_ratio=.1))
+        after=copy.deepcopy(before);after['loss']=9;after['metrics'].update(canvas_area=800,edge_bends=6,route_detour_ratio=.4)
+        return before,after
+
+    def test_external_bends_can_improve_compactness(self):
+        self.assertTrue(revision_decision(*self.reports())['accepted'])
+
+    def test_internal_backend_bends_and_detours_remain_protected(self):
+        for field in ('internal_edge_bends','internal_route_detour_ratio'):
+            before,after=self.reports();after['metrics'][field]+=1
+            self.assertEqual(revision_decision(before,after)['reason'],'regression_'+field)
+
+    def test_external_bends_do_not_excuse_diagonals_or_intrusions(self):
+        for field in ('resource_intersections','title_intersections','nonorthogonal_segments','crowded_arrowheads'):
+            before,after=self.reports();after['metrics'][field]=1
+            self.assertEqual(revision_decision(before,after)['reason'],'regression_'+field)

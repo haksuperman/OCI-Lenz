@@ -77,5 +77,6 @@ def style_card(root,cell,resource,width):
     content_width=min(width,max(metrics['icon_width'],*text_widths)+4)
     x,y,w,h=(0,0,width,height) if logical else ((width-content_width)/2,8 if g is not None else top,content_width,top+metrics['label_height']-(8 if g is not None else top))
     shape='rounded=1;arcSize=12;fillColor=#F1F5F5;strokeColor=#B5C5C9;' if logical else 'group;fillColor=none;strokeColor=none;'
+    if resource['kind']=='ipsec_tunnel':shape='rounded=0;fillColor=#FFFFFF;strokeColor=#C8C5C0;strokeWidth=0.8;'
     if metrics['badge']:shape+='ociBackendBadge=1;'
     cell.set('style',shape+f'ociNativeLabel=1;ociContentX={x};ociContentY={y};ociContentW={w};ociContentH={h};html=1;whiteSpace=wrap;align=center;verticalAlign=top;spacing=0;spacingTop={top};spacingLeft=8;spacingRight=8;')

@@ -291,6 +291,30 @@
     {
       "dir": "72-vcn-boundary-gateways",
       "status": "pending"
+    },
+    {
+      "dir": "73-external-network-bends",
+      "status": "pending"
+    },
+    {
+      "dir": "74-vpn-inline-labels",
+      "status": "pending"
+    },
+    {
+      "dir": "75-vpn-frame-design",
+      "status": "pending"
+    },
+    {
+      "dir": "76-vpn-header-symbol",
+      "status": "pending"
+    },
+    {
+      "dir": "77-vpn-group-contrast",
+      "status": "pending"
+    },
+    {
+      "dir": "78-vpn-vertical-region-background",
+      "status": "pending"
     }
   ]
 }

@@ -371,13 +371,11 @@ observed LB IPs remain intact. AI visual critique remains independent of numeric
 acceptance; required headers/network corridors are not automatically treated as
 excess whitespace, and remaining subjective concerns stay needs_review.
 
-Single API-evidenced network branches also receive center-axis guidance: a sole
-Virtual Circuit below its DRG and a sole RPC above it align center X within 8px.
-The single unknown peer above that RPC may share the axis. Multiple circuits or
-RPCs are not collapsed into one column. Network alignment adds 6 × mean and
-4 × worst normalized offset to v2 loss; warnings use mean >0.15 or worst >0.20.
-This prevents a nominally downward branch from drifting sideways into VPN wires
-without inventing relationships or moving model rectangles locally.
+External API-evidenced network branches use orthogonal bends when useful.
+A sole Virtual Circuit/RPC or remote peer does not require DRG center-axis
+alignment. Legacy network_alignment_error counters remain zero for report
+compatibility; side direction, corridor and actual routed-wire safety metrics
+remain active. VCN frames are not displaced merely to straighten external links.
 
 Quality conflict measurement respects the renderer's intentional Backend Set/LB
 fanout trunks. For the SAME API-evidenced owner, it trims only the contiguous
@@ -391,14 +389,14 @@ every individual column; same-kind comparable rows/columns still are measured.
 ## Common native connector contract
 
 `connector_rules` derives row guides from actual visible configured edges and
-immutable API parents. A one-to-one external edge to an API container with one
+immutable API parents, excluding DRG/peering/VPN/FastConnect network links. A one-to-one non-network edge to an API container with one
 visible leaf aligns the external glyph with that leaf's glyph row, not the
 container's full midpoint. The edge still ends at the SAME container; no child
 edge or inferred membership is created. Multiple children/targets remain
 ambiguous and do not imply one chosen port. Guides carry alias IDs and measured
 official glyph offsets (or half the height for a logical tag).
 
-Every fresh AI scene plan receives connector_rule_version=1 before validation.
+Every fresh AI scene plan receives connector_rule_version=3 before validation.
 check_plan rejects row mismatches and sends them through bounded design repair;
 visual revisions inherit the same contract. Legacy unmarked plans remain
 structurally replayable but quality reports connector_alignment_errors and
@@ -795,3 +793,27 @@ not an inventory node. Routing rejects both endpoints and stubs inside foreign
 resource content, including a gateway covering the VCN border. Boundary crop
 feedback pins the occupied right edge. Saved old layouts fail the new signature;
 no production geometry is silently resized or repacked.
+
+
+VCN 외부의 DRG·LPG/RPC Peering·VPN·FastConnect 연결에는 수평·수직 꺾임을
+허용한다. 직선을 만들기 위해 VCN 전체를 옮기거나 외부 아이콘의 행·중심축을
+일치시키지 않는다. DRG의 기존 방향·실제 부모·API 관계, 통로, 글자/리소스
+침범·사선·모호한 교차 검증은 유지한다. LB→Backend Set→Backend의 내부
+분기·도착 구조는 유지하며 여백 개선으로 내부 꺾임·우회가 늘면 거부한다.
+외부 꺾임 증가는 전체 측정 품질이 개선될 때 허용한다. 기존 저장 배치는 자동
+재배열하지 않으며 새 규칙을 배치에 반영하려면 AI로 새 배치를 생성한다.
+
+VPN–CPE의 관측 `cpe_id` 연결선에는 편집 가능한 `Site-to-Site VPN` 라벨을
+선 중앙에 얹는다. VPN당 한 번 표시하고 터널별로 반복하지 않는다. 실제
+VPN 이름과 수집된 터널 이름/IP·부모는 유지한다. VPN 컨테이너는 리전과
+어울리는 리전과 같은 #F7F6F3 배경과 Slate 100(#697778) 점선 논리 묶음으로 표시하며 FastConnect는 유지한다. 내부 터널은 흰색 사각 카드로 구분한다.
+이 스타일은 Oracle 공식 VPN 예시의 선 위 표기 방식을 참고한 프로젝트 디자인이며
+Oracle이 규정한 공식 색상이라는 뜻은 아니다. 좌표/장면 서명을 바꾸지 않는다.
+
+새 VPN 배치는 실제 터널들을 한 세로 열에 위아래로 정렬한다. 터널 수를 고정하지 않으며 기존 저장 배치의 좌표는 자동 변경하지 않는다.
+
+VPN 제목 옆에는 공식 Oracle OCI Library.xml:211 Site-to-site-VPN의 자물쇠 SVG만 표시한다. 원본 예제 연결선/캡션은 수입하지 않는다. 제목의 50px 왼쪽 여유와 심볼 영역을 라우팅/품질에서 보호한다. 심볼은 편집 가능한 표시 장식이며 리소스/관계를 추가하지 않는다. 헤더 공간이 바뀐 장면은 새 AI 배치가 필요하며 저장 서명을 임의로 이식하지 않는다.
+
+VPN 배경은 OCI Region과 동일한 #F7F6F3, 테두리는 Slate 100(#697778)을 사용한다. 흰색 터널 카드, 공식 자물쇠 심볼과 기존 배치/관계를 유지한다. 팔레트를 활용한 프로젝트 스타일이며 공식 VPN 필수 색상이라는 뜻은 아니다.
+
+새 커넥터 규칙 v4는 같은 VPN 자식 터널의 중심 X 차이가 8px를 넘으면 배치를 거부한다. v1~v3 저장 배치는 이전 좌표 재생을 허용하고 자동 재배열하지 않는다.

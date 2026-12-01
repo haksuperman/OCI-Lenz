@@ -10,7 +10,7 @@ from .regional_services import REGIONAL_KINDS
 from .application_services import KINDS as APPLICATION_KINDS,primary_subnet,compartment_resource
 ROOT=Path(__file__).resolve().parents[1]
 if not (ROOT/'assets/oci/library.xml').exists(): ROOT=Path(sys.prefix)/'share/oci-lenz'
-ICONS={'lpg':30,'remote_peer':34,'oke_cluster':74,'file_system':10,'mount_target':10,'functions_application':2,'function':2,'api_gateway':79,'goldengate_deployment':51,'object_storage_bucket':11,'container_repository':75,'devops_project':85,'devops_repository':85,'devops_build_pipeline':85,'devops_deploy_pipeline':85,'devops_deploy_environment':85,'oci_cache':46,'nosql_table':46,'postgresql_db_system':0,'opensearch_cluster':49,'compute':3,'vnic':78,'vcn':17,'subnet':17,'lb':18,'nlb':18,'waf':102,'edge_waf':102,'route':29,'service':31,'internet':32,'nat':33,'nsg':114,'cpe':21,'drg':30,'rpc':34,'db_system':36,'db_node':35,'virtual_circuit':210,'cross_connect':210,'mysql_db_system':47,'autonomous_database':37,'autonomous_container_database':38,'autonomous_exadata_infrastructure':43,'autonomous_vm_cluster':44,'cloud_autonomous_vm_cluster':38,'exadata_infrastructure':44,'vm_cluster':44,'cloud_exadata_infrastructure':43,'cloud_vm_cluster':43,'exadata_db_system':43,'exadb_vm_cluster':43}
+ICONS={'vpn_symbol':211,'lpg':30,'remote_peer':34,'oke_cluster':74,'file_system':10,'mount_target':10,'functions_application':2,'function':2,'api_gateway':79,'goldengate_deployment':51,'object_storage_bucket':11,'container_repository':75,'devops_project':85,'devops_repository':85,'devops_build_pipeline':85,'devops_deploy_pipeline':85,'devops_deploy_environment':85,'oci_cache':46,'nosql_table':46,'postgresql_db_system':0,'opensearch_cluster':49,'compute':3,'vnic':78,'vcn':17,'subnet':17,'lb':18,'nlb':18,'waf':102,'edge_waf':102,'route':29,'service':31,'internet':32,'nat':33,'nsg':114,'cpe':21,'drg':30,'rpc':34,'db_system':36,'db_node':35,'virtual_circuit':210,'cross_connect':210,'mysql_db_system':47,'autonomous_database':37,'autonomous_container_database':38,'autonomous_exadata_infrastructure':43,'autonomous_vm_cluster':44,'cloud_autonomous_vm_cluster':38,'exadata_infrastructure':44,'vm_cluster':44,'cloud_exadata_infrastructure':43,'cloud_vm_cluster':43,'exadata_db_system':43,'exadb_vm_cluster':43}
 
 def edge_label(edge):
     return edge['label'] or {'waf_protection':'Protects','edge_protection':'Configured origin','nsg_ids':'NSG','route_table_id':'Route table','api_backend':'Configured backend','api_gateway_id':'Deployment','application_id':'Application','mount_export':'Export','file_system_id':'File system','project_id':'Project','lb_id':'Backend set'}.get(edge['kind'],edge['kind'])
@@ -37,10 +37,17 @@ def icon(root, rid, kind, x,y,size=54):
         x,y,w,h=rectangle(glyph.get('id'));glyph.set('parent','1')
         g=glyph.find('mxGeometry');g.set('x',str(x));g.set('y',str(y))
         cells=[glyph];originals={glyph.get('id'):glyph};scale=size/max(w,h)
+    if kind=='vpn_symbol':
+        # Only the official lock SVG, excluding the toolkit's sample connector
+        # and built-in caption; neither is an observed resource/relationship.
+        glyph=copy.deepcopy(next(c for c in cells if 'shape=image;' in c.get('style','')))
+        gx,gy,w,h=rectangle(glyph.get('id'));glyph.set('parent','1')
+        g=glyph.find('mxGeometry');g.set('x',str(gx));g.set('y',str(gy))
+        cells=[glyph];originals={glyph.get('id'):glyph};scale=size/max(w,h)
     painted={}
     for c in cells:
         styles=dict(p.split('=',1) for p in c.get('style','').split(';') if '=' in p)
-        if kind in ('virtual_circuit','cross_connect') or styles.get('fillColor','none')!='none' or styles.get('strokeColor','none')!='none':painted[c.get('id')]=rectangle(c.get('id'))
+        if kind in ('virtual_circuit','cross_connect','vpn_symbol') or styles.get('fillColor','none')!='none' or styles.get('strokeColor','none')!='none':painted[c.get('id')]=rectangle(c.get('id'))
     if not painted:raise ValueError('official icon contains no painted geometry')
     ox=min(r[0] for r in painted.values());oy=min(r[1] for r in painted.values())
     right=max(r[0]+r[2] for r in painted.values());bottom=max(r[1]+r[3] for r in painted.values())
@@ -55,6 +62,7 @@ def icon(root, rid, kind, x,y,size=54):
     if kind=='goldengate_deployment':group.set('ociOfficialIcon','Oracle OCI Library.xml:51 Database - GoldenGate')
     if kind=='postgresql_db_system':group.set('ociOfficialIcon','Oracle OCI Toolkit v24.2 PostgreSQL native stencil')
     if kind in ('virtual_circuit','cross_connect'):group.set('ociOfficialIcon','Oracle OCI Library.xml:210 FastConnect SVG')
+    if kind=='vpn_symbol':group.set('ociOfficialIcon','Oracle OCI Library.xml:211 '+item['title']+' (lock SVG only)')
     E.SubElement(group,'mxGeometry',x=str(x),y=str(y),width=str((right-ox)*scale),height=str((bottom-oy)*scale),**{'as':'geometry'})
     for c in cells:
         # The toolkit's built-in caption is cleared, so its rectangle must not
@@ -239,7 +247,8 @@ def build_document(snapshot,detail_pages=False):
             label,x,y,w,h,parent,kind=specs[k]
             style='rounded=0;whiteSpace=wrap;html=0;fontSize=12;'
             if kind=='card':style+='fillColor=none;strokeColor=none;verticalAlign=bottom;spacingBottom=8;'
-            elif kind in ('ipsec','cross_connect_group'):style+='rounded=1;arcSize=8;fillColor=#F3F8FA;strokeColor=#8FAEBB;verticalAlign=top;align=left;spacing=12;fontColor=#213A44;fontStyle=1;'
+            elif kind=='ipsec':style+='rounded=0;fillColor=#F7F6F3;strokeColor=#697778;strokeWidth=0.8;dashed=1;dashPattern=2 3;verticalAlign=top;align=left;spacing=12;fontColor=#333333;fontStyle=1;'
+            elif kind=='cross_connect_group':style+='rounded=1;arcSize=8;fillColor=#F3F8FA;strokeColor=#8FAEBB;verticalAlign=top;align=left;spacing=12;fontColor=#213A44;fontStyle=1;'
             elif kind in ('vcn','subnet'):style+='fillColor=none;strokeColor=#C66B3D;dashed=1;dashPattern=4 3;verticalAlign=top;align=left;spacing=12;fontColor=#A34E25;fontStyle=1;'
             else:style+='fillColor=#F7F6F3;strokeColor=#C8C5C0;verticalAlign=top;align=left;spacing=12;fontStyle=1;'
             c=E.SubElement(root,'mxCell',id=k,value=label,vertex='1',parent=parent,style=style)
@@ -260,6 +269,7 @@ def build_document(snapshot,detail_pages=False):
             if e['source'] not in ids or e['target'] not in ids: continue
             c=E.SubElement(root,'mxCell',id='edge-'+str(i),source=e['source'],target=e['target'],value=edge_label(e),edge='1',parent=common_parent(e['source'],e['target']),style='edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;fontSize=10;labelBackgroundColor=#F7F6F3;endArrow=block;strokeColor=#424242;')
             c.set('ociRelationKind',e['kind'])
+            if e['kind']=='cpe_id':c.set('ociEvidence',e['evidence'])
             if e.get('attachment_ids'):
                 c.set('ociAttachmentIds',json.dumps(e['attachment_ids'],separators=(',',':')))
                 c.set('ociEvidence',e['evidence'])
@@ -372,7 +382,18 @@ def validate(xml,snapshot):
             c=cellmap[key]
             if e['kind']!='peer_id' or nodes[e['source']]['kind']!='lpg' or c.get('source')!=e['source'] or c.get('target')!=e['target'] or c.get('ociRelationKind')!='peer_id':
                 raise ValueError('Local Peering label must retain canonical peer evidence')
-        expected={(e['source'],e['target'],local_labels['edge-'+str(i)] if 'edge-'+str(i) in projected else edge_label(e)) for i,e in enumerate(edges) if e['source'] in ids and e['target'] in ids}
+        from .vpn_labels import label_values
+        vpn_labels=label_values(page.find('mxGraphModel/root'),nodes)
+        vpn_projected={c.get('id') for c in cells if c.get('ociVPNLabelProjection')=='1'}
+        if vpn_projected and vpn_projected!=set(vpn_labels):raise ValueError('VPN label projection mismatch')
+        for i,e in enumerate(edges):
+            key='edge-'+str(i)
+            if key not in vpn_projected:continue
+            c=cellmap[key]
+            if e['kind']!='cpe_id' or nodes[e['source']]['kind']!='ipsec' or c.get('source')!=e['source'] or c.get('target')!=e['target'] or c.get('ociRelationKind')!='cpe_id' or c.get('ociEvidence')!=e['evidence']:
+                raise ValueError('VPN label must retain canonical CPE evidence')
+        display_labels={**{k:local_labels[k] for k in projected},**{k:vpn_labels[k] for k in vpn_projected}}
+        expected={(e['source'],e['target'],display_labels.get('edge-'+str(i),edge_label(e))) for i,e in enumerate(edges) if e['source'] in ids and e['target'] in ids}
         if actual!=expected:raise ValueError('relationship mismatch')
     return True
 

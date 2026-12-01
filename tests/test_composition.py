@@ -87,7 +87,7 @@ class CompositionTests(unittest.TestCase):
         report=measure(scene,boxes)
         self.assertTrue(any(f['id']=='n1' and f['issue']=='empty_container_inflation' for f in report['feedback']))
 
-    def test_single_evidenced_fastconnect_branch_stays_on_drg_axis(self):
+    def test_fastconnect_branch_can_bend_without_axis_penalty(self):
         scene,boxes=self.fixture()
         scene['items']['n2']['kind']='drg';scene['items']['n3']['kind']='virtual_circuit'
         scene['request']['edges']=[]
@@ -96,8 +96,8 @@ class CompositionTests(unittest.TestCase):
         aligned=measure(scene,boxes)
         boxes['n3']['x']+=120
         shifted=measure(scene,boxes)
-        self.assertGreater(shifted['metrics']['network_alignment_error'],aligned['metrics']['network_alignment_error'])
-        self.assertTrue(any(f['id']=='n3' and f['issue']=='network_axis' for f in shifted['feedback']))
+        self.assertEqual(shifted['metrics']['network_alignment_error'],0)
+        self.assertFalse(any(f['issue']=='network_axis' for f in shifted['feedback']))
         scene['request']['network_groups']=[]
         self.assertEqual(measure(scene,boxes)['metrics']['network_alignment_error'],0)
 
@@ -109,7 +109,7 @@ class CompositionTests(unittest.TestCase):
                                              'fastconnect_members':['n2','n3'],'ipsec_members':[],'vcns':[]}]
         self.assertEqual(measure(scene,boxes)['metrics']['network_alignment_error'],0)
 
-    def test_unknown_remote_endpoint_is_aligned_only_with_its_observed_peer(self):
+    def test_known_remote_peer_does_not_force_drg_axis_alignment(self):
         scene,boxes=self.fixture()
         scene['items']['n2']['kind']='drg';scene['items']['n3']['kind']='rpc'
         scene['items']['n4']={'kind':'unknown','container':False,'parent':'n0','min_width':170,'min_height':64}
@@ -117,7 +117,7 @@ class CompositionTests(unittest.TestCase):
         scene['request']['network_groups']=[{'kind':'drg','drg':'n2','remote_members':['n3','n4']}]
         self.assertEqual(measure(scene,boxes)['metrics']['network_alignment_error'],0)
         scene['request']['network_groups'].append({'kind':'remote_peer','endpoints':['n3','n4']})
-        self.assertGreater(measure(scene,boxes)['metrics']['network_alignment_error'],0)
+        self.assertEqual(measure(scene,boxes)['metrics']['network_alignment_error'],0)
 
     def test_wide_subnet_spanning_a_row_is_not_centered_with_every_small_subnet(self):
         scene,boxes=self.fixture()

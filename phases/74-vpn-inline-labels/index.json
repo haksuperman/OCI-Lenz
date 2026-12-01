@@ -1,0 +1,30 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "74-vpn-inline-labels",
+  "steps": [
+    {
+      "step": 0,
+      "name": "vpn-wire-label-and-neutral-container",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_vpn_presentation",
+          "tests.test_lpg_icons",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "75-vpn-frame-design",
+  "steps": [
+    {
+      "step": 0,
+      "name": "vpn-frame-and-tunnel-hierarchy",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_vpn_presentation",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

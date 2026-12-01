@@ -1,0 +1,31 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "73-external-network-bends",
+  "steps": [
+    {
+      "step": 0,
+      "name": "separate-external-network-from-backend-flow",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_connector_rules",
+          "tests.test_composition",
+          "tests.test_boundary_space",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

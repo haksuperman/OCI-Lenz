@@ -8,10 +8,10 @@ from oci_lenz.routing import route_native_edges,native_paths
 
 class ConnectorRuleTests(unittest.TestCase):
     def scene(self):
-        return {'items':{'n0':{'container':False,'kind':'virtual_circuit'},
-                         'n1':{'container':True,'kind':'cross_connect_group'},
-                         'n2':{'container':False,'kind':'cross_connect','parent':'n1'}},
-                'edges':[{'id':'e0','source':'n0','target':'n1','kind':'cross_connect_mapping'}]}
+        return {'items':{'n0':{'container':False,'kind':'lb'},
+                         'n1':{'container':True,'kind':'backend_set'},
+                         'n2':{'container':False,'kind':'compute','parent':'n1'}},
+                'edges':[{'id':'e0','source':'n0','target':'n1','kind':'backend'}]}
 
     def test_single_content_container_uses_its_child_glyph_axis_not_box_midpoint(self):
         request=self.scene();offsets={'n0':26,'n2':26}
@@ -24,17 +24,17 @@ class ConnectorRuleTests(unittest.TestCase):
         bad=copy.deepcopy(good);bad['placements'][0]['y']-=32
         self.assertTrue(alignment_issues(rules,bad))
 
-    def test_same_rule_applies_to_other_api_owned_containers(self):
+    def test_external_vpn_container_does_not_force_a_glyph_row(self):
         request=self.scene()
         request['items']['n0']['kind']='cpe';request['items']['n1']['kind']='ipsec'
         request['items']['n2']['kind']='ipsec_tunnel';request['edges'][0]['kind']='cpe_id'
-        self.assertEqual(len(guides(request,{'n0':24,'n2':None})),1)
+        self.assertEqual(guides(request,{'n0':24,'n2':None}),[])
 
     def test_multiple_children_or_mapping_targets_do_not_imply_a_single_child_link(self):
         request=self.scene();request['items']['n3']={**request['items']['n2']}
         self.assertEqual(guides(request,{'n0':26,'n2':26,'n3':26}),[])
         request=self.scene();request['items']['n3']={**request['items']['n1']}
-        request['edges'].append({'id':'e1','source':'n0','target':'n3','kind':'cross_connect_mapping'})
+        request['edges'].append({'id':'e1','source':'n0','target':'n3','kind':'backend'})
         self.assertEqual(guides(request,{'n0':26,'n2':26}),[])
 
     def native(self,kind='cross_connect_group',blocked=False):
@@ -73,30 +73,54 @@ class ConnectorRuleTests(unittest.TestCase):
         root,nodes=self.native(blocked=True);route_native_edges(root,nodes)
         self.assertGreater(len(native_paths(root,nodes)[0]['points']),2)
 
-    def test_every_fresh_ai_plan_repairs_a_misaligned_native_glyph_row(self):
+    def test_external_fastconnect_plan_needs_no_row_repair(self):
         from unittest.mock import patch
         from oci_lenz.model import sample
         from oci_lenz.display import prepare_display
         from oci_lenz.architecture import make_scene,seed_plan,check_plan
         from oci_lenz.ai import design
         scene=make_scene(prepare_display(sample('fastconnect')),view='overview')
-        bad=seed_plan(scene);good=copy.deepcopy(bad)
-        rule=scene['request']['connector_guides'][0];boxes={p['id']:p for p in good['placements']}
-        boxes[rule['source_anchor']]['y']=boxes[rule['target_anchor']]['y']+rule['target_offset']-rule['source_offset']
-        with patch('oci_lenz.ai.request_json',side_effect=[bad,good]) as request:
+        original=seed_plan(scene)
+        self.assertEqual(scene['request']['connector_guides'],[])
+        with patch('oci_lenz.ai.request_json',return_value=original) as request:
             result=design(scene,[])
-        self.assertEqual(request.call_count,2)
-        self.assertIn('connector glyph row',request.call_args.args[0])
+        self.assertEqual(request.call_count,1)
         self.assertEqual(result['connector_rule_version'],VERSION)
         self.assertEqual(check_plan(scene,result),[])
 
-    def test_old_saved_geometry_is_flagged_instead_of_silently_claimed_compliant(self):
+    def test_drg_vcn_fanout_does_not_align_independent_vcns(self):
+        from oci_lenz.connector_rules import readability_groups
+        request={'items':{'a':{'kind':'drg'},'b':{'kind':'vcn'},'c':{'kind':'vcn'}},
+                 'edges':[{'source':'a','target':k,'kind':'drg_network'} for k in ('b','c')]}
+        groups=readability_groups(request)
+        self.assertEqual(groups['fanouts'],[])
+        self.assertEqual(len(groups['corridors']),2)
+
+    def test_assessment_partitions_actual_network_bends_from_internal_flows(self):
+        import math
         from oci_lenz.model import sample
         from oci_lenz.display import prepare_display
-        from oci_lenz.architecture import make_scene,seed_plan
+        from oci_lenz.architecture import make_scene,seed_plan,apply_design
+        from oci_lenz.diagram_model import diagram_graph
         from oci_lenz.quality import assess
+        from oci_lenz.connector_rules import external_network
         snapshot=prepare_display(sample('fastconnect'));scene=make_scene(snapshot,view='overview')
         plan={'version':3,'overview':seed_plan(scene)}
-        report=assess(snapshot,plan)
-        self.assertGreater(report['metrics']['connector_alignment_errors'],0)
-        self.assertIn('connector_alignment_errors',report['issues'])
+        xml=apply_design(snapshot,plan);root=E.fromstring(xml).find('diagram/mxGraphModel/root')
+        nodes,_=diagram_graph(snapshot);expected=external=0
+        for path in native_paths(root,nodes):
+            directions=['v' if abs(a[0]-b[0])<1e-6 else 'h'
+                        for a,b in zip(path['points'],path['points'][1:]) if math.dist(a,b)>1e-6]
+            turns=sum(a!=b for a,b in zip(directions,directions[1:]))
+            if external_network(path,nodes):external+=turns
+            else:expected+=turns
+        metrics=assess(snapshot,plan,xml=xml,scene=scene)['metrics']
+        self.assertGreater(external,0)
+        self.assertEqual(metrics['internal_edge_bends'],expected)
+        self.assertEqual(metrics['edge_bends'],expected+external)
+
+    def test_known_network_endpoint_also_covers_unknown_peer_without_exempting_lb(self):
+        from oci_lenz.connector_rules import external_network
+        nodes={'a':{'kind':'rpc'},'b':{'kind':'unknown'},'c':{'kind':'backend_set'}}
+        self.assertTrue(external_network({'source':'a','target':'b'},nodes))
+        self.assertFalse(external_network({'source':'c','target':'b'},nodes))

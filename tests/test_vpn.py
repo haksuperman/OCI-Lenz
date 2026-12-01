@@ -77,7 +77,7 @@ class VpnDisplayTests(unittest.TestCase):
         for key in ('qa-vpn','qa-tunnel-0','qa-tunnel-1'):
             self.assertEqual(cells[key].get('vertex'),'1')
             self.assertNotEqual(cells[key].get('visible'),'0')
-            self.assertIn('rounded=1;',cells[key].get('style'))
+            self.assertIn('rounded=0;',cells[key].get('style'))
             if key=='qa-vpn':self.assertEqual(cells[key].get('ociVPNContainer'),'1')
             else:self.assertIn('ociNativeLabel=1;',cells[key].get('style'))
         from oci_lenz.diagram_model import diagram_graph

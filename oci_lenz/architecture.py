@@ -88,7 +88,11 @@ def make_scene(snapshot,view='detail'):
                   'container':container}
         if not container:items[a]['representation']='name_tag' if kind in ('backend_set','ipsec_tunnel','exascale_db_storage_vault','vm_cluster_network','edge_origin','file_export','api_deployment','backend_endpoint') else 'icon_label'
         if container:
-            header=header_metrics(c.get('value',''),220,container_font(kind))
+            if kind=='ipsec':
+                from .vpn_presentation import header_metrics as vpn_header_metrics
+                header=vpn_header_metrics(c.get('value',''),220,container_font(kind))
+                items[a]['header_text_inset']=50
+            else:header=header_metrics(c.get('value',''),220,container_font(kind))
             items[a]['header_height']=header['header_height']
             items[a]['min_height']=max(64,header['header_height']+12)
         if nodes.get(key,{}).get('kind')=='remote_region':items[a]['external_reference']=True
@@ -217,9 +221,12 @@ def check_plan(scene,plan):
     from .network_layout import direction_issues
     issues.extend(direction_issues(scene,boxes))
     from .connector_rules import alignment_issues,VERSION
-    if plan.get('connector_rule_version') in (1,VERSION):
+    if plan.get('connector_rule_version') in (1,2,3,VERSION):
         issues.extend(alignment_issues(scene['request'].get('connector_guides',[]),plan))
     elif plan.get('connector_rule_version') is not None:issues.append('unsupported connector rule version')
+    if plan.get('connector_rule_version')==VERSION:
+        from .vpn_presentation import layout_issues as vpn_layout_issues
+        issues.extend(vpn_layout_issues(scene,plan))
     edge_ids={e['id'] for e in scene['request']['edges']}
     seen=set()
     for route in plan.get('routes',[]):
@@ -254,7 +261,9 @@ def apply_plan(snapshot,scene,plan,region_only=False):
             item=scene['items'][scene['aliases'][key]]
             if item['container']:
                 kind=item['kind'];font=container_font(kind)
-                c.set('value',header_metrics(c.get('value',''),p['width'],font)['text'])
+                from .vpn_presentation import header_metrics as vpn_header_metrics
+                measure_header=vpn_header_metrics if kind=='ipsec' else header_metrics
+                c.set('value',measure_header(c.get('value',''),p['width'],font)['text'])
                 c.set('style',c.get('style')+f'fontSize={11 if kind=="subnet" else font};')
                 if kind in ('vcn','subnet'):
                     c.set('style',c.get('style')+('strokeWidth=1.3;dashPattern=4 3;' if kind=='vcn' else 'strokeWidth=0.7;strokeColor=#C6977D;dashPattern=2 3;'))
@@ -314,10 +323,14 @@ def apply_plan(snapshot,scene,plan,region_only=False):
         cells['notice'].set('value','OCI-Lenz | Architecture\nResource names and observed IPs | Overview: LB/backend flow; VCN pages: network links; information index: complete data')
         from .oke_badges import decorate_pod_subnets
         decorate_pod_subnets(page.find('mxGraphModel/root'),nodes)
+        from .vpn_presentation import decorate as decorate_vpn
+        decorate_vpn(page.find('mxGraphModel/root'),nodes)
         from .routing import route_native_edges
         route_native_edges(page.find('mxGraphModel/root'),nodes)
         from .peering_labels import apply_local_peering_labels
         apply_local_peering_labels(page.find('mxGraphModel/root'),nodes)
+        from .vpn_labels import apply_vpn_labels
+        apply_vpn_labels(page.find('mxGraphModel/root'),nodes)
     if region_only:return E.tostring(doc,encoding='unicode')
     append_information_index(doc,snapshot,nodes)
     return E.tostring(doc,encoding='unicode')
@@ -438,6 +451,8 @@ def validate_architecture(xml,snapshot):
     doc.remove(index);doc.attrib.pop('style',None)
     from .oke_badges import validate_badges
     validate_badges(doc,graph(snapshot)[0])
+    from .vpn_presentation import validate_headers
+    validate_headers(doc,graph(snapshot)[0])
     validate(E.tostring(doc,encoding='unicode'),compact_snapshot(snapshot))
     rows=index.findall('.//mxCell[@vertex="1"]')
     from .diagram_model import diagram_resources

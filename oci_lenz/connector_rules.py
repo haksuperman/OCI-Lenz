@@ -1,6 +1,6 @@
 """Service-independent native-anchor contracts for configured container edges."""
 
-VERSION=2
+VERSION=4
 JUMP_SIZE=8
 CROSSING_CLEARANCE=10
 LANE_GAP=24
@@ -10,13 +10,24 @@ TERMINAL_LENGTH=24
 CONNECTOR_CORRIDOR=72
 
 
+def external_network(edge,items):
+    """Scope rules by observed resource types, never names or inferred services.
+
+    Unknown peers are covered by their known network endpoint. Gateways alone
+    do not exempt ordinary VCN-internal connections from readability checks.
+    """
+    from .network_layout import NETWORK_KINDS
+    return any(items.get(edge[k],{}).get('kind') in NETWORK_KINDS
+               for k in ('source','target'))
+
+
 def readability_groups(request):
     """Alias-only layout hints from exact edges; never invent membership."""
     items=request['items'];edges=request['edges'];nearby=[];fanouts={}
     for edge in edges:
         source,target=edge['source'],edge['target'];kind=edge['kind']
         if kind=='lb_id':source,target=target,source
-        if kind in ('backend','lb_id','drg_network','api_backend','mount_export'):
+        if kind in ('backend','lb_id','api_backend','mount_export') and not external_network(edge,items):
             fanouts.setdefault(source,set()).add(target)
         if kind not in ('backend','edge_protection','waf_protection','peer_id','api_backend'):continue
         if items[target]['kind'] not in ('unknown','edge_origin','backend_endpoint'):continue
@@ -98,6 +109,7 @@ def guides(request,offsets):
         return None
     result=[]
     for edge in edges:
+        if external_network(edge,items):continue
         source,target=edge['source'],edge['target']
         if not (items[source]['container'] or items[target]['container']):continue
         # Keep all real endpoints. A guide does not add an edge to the child.
