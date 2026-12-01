@@ -141,7 +141,8 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
         area=p['width']*p['height'];container_area+=area
         excess=max(0,area-required_w*required_h);slack+=excess
         if excess>area*.35:focus.add(scene['keys'][parent])
-    region=boxes[scene['region']];area=region['width']*region['height']
+    roots=[boxes[k] for k,item in items.items() if not item['parent']]
+    area=(max(p['x']+p['width'] for p in roots)-min(p['x'] for p in roots))*(max(p['y']+p['height'] for p in roots)-min(p['y'] for p in roots))
     leaf_area=sum(item['min_width']*item['min_height'] for key,item in items.items() if key not in siblings)
     scale=math.sqrt(max(1,leaf_area));edge_count=max(1,len(paths))
     metrics={**visibility,**bridges,'edge_crossings':conflicts['edge_crossings'],

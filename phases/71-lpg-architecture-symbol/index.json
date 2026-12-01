@@ -1,0 +1,29 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "71-lpg-architecture-symbol",
+  "steps": [
+    {
+      "step": 0,
+      "name": "official-architecture-lpg-native-symbol",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_lpg_icons",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

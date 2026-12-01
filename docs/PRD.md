@@ -133,3 +133,11 @@ Subnet이 확인되면 그 안에 이름·관측 IP와 OKE API Endpoint 역할�
 OCI VCN-native Pod Subnet은 정확한 API 참조가 확인된 경우에만 역할을 표시한다.
 Node Pool 프레임, 가상 노드/Pod 도형, OKE에서 워커/LB/게이트웨이로의 추측
 통신선은 생성하지 않는다. 실제 Control Plane이 고객 Subnet에 있다는 뜻이 아니다.
+
+Remote Peering은 로컬 응답의 상대 리전이 명확하면 별도 외부 리전 경계와
+피어 연결점으로 표현한다. 상대 리전을 조회하거나 VCN·DRG를 추측하지 않으며,
+근거가 없는 일반 미조회 대상은 기존 미확인 처리를 유지한다.
+
+확인된 IGW·NAT·Service Gateway는 원래 VCN 소속을 유지한 채 오른쪽 아래
+테두리에 걸쳐 표시한다. 경계 걸침 예외는 이 세 종류뿐이며 바깥 부분도
+실제 컴파트먼트 내부 여유와 이웃 리소스 간격을 만족해야 한다.

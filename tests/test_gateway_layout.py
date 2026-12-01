@@ -29,7 +29,7 @@ class GatewayLayoutTests(unittest.TestCase):
         self.assertTrue(all(scene['items'][key]['min_width']<120 for key in gateways))
         plan=seed_plan(scene);self.assertEqual(check_plan(scene,plan),[])
         boxes={p['id']:p for p in plan['placements']}
-        self.assertLessEqual(max(boxes[k]['y'] for k in gateways)-min(boxes[k]['y'] for k in gateways),8)
+        self.assertLessEqual(max(boxes[k]['x']+boxes[k]['width']/2 for k in gateways)-min(boxes[k]['x']+boxes[k]['width']/2 for k in gateways),.001)
         xml=apply_design(s,{'version':3,'overview':plan});validate(xml,s)
 
     def test_scattered_gateways_are_rejected_for_model_repair(self):
@@ -46,7 +46,7 @@ class GatewayLayoutTests(unittest.TestCase):
         next(p for p in plan['placements'] if p['id']==scene['aliases']['nat'])['height']+=150
         self.assertTrue(any(issue.startswith('gateway footprint') for issue in check_plan(scene,plan)))
 
-    def test_many_gateways_can_use_a_compact_grid(self):
+    def test_many_gateways_use_one_boundary_column_and_reject_grid(self):
         raw=sample()
         for i in range(3):raw['resources'].append({'id':'extra-'+str(i),'kind':'nat','name':'Gateway '+str(i),'vcn_id':'vcn'})
         for i,r in enumerate(r for r in raw['resources'] if r['kind'] in ('internet','nat','service')):
@@ -55,10 +55,7 @@ class GatewayLayoutTests(unittest.TestCase):
         boxes={p['id']:p for p in plan['placements']};group=scene['request']['gateway_groups'][0]
         first=boxes[group['members'][0]];x,y=first['x'],first['y'];w,h=first['width'],first['height']
         for i,key in enumerate(group['members']):boxes[key].update(x=x+(i%3)*(w+8),y=y+(i//3)*(h+8))
-        parent=group['vcn']
-        while parent:
-            boxes[parent]['height']+=h+8;parent=scene['items'][parent]['parent']
-        self.assertEqual(check_plan(scene,plan),[])
+        self.assertTrue(any(issue.startswith('gateway boundary') for issue in check_plan(scene,plan)))
 
     def test_gateway_without_its_vcn_in_scope_is_not_guessed_into_a_group(self):
         raw=sample();next(r for r in raw['resources'] if r['id']=='nat')['vcn_id']='outside-vcn'

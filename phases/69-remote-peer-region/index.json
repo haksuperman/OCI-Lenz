@@ -1,0 +1,29 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "69-remote-peer-region",
+  "steps": [
+    {
+      "step": 0,
+      "name": "evidenced-remote-region-reference",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_remote_regions",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

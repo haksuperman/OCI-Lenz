@@ -15,7 +15,7 @@ use synthetic data. Keep every customer-derived artifact outside the repository.
 
 Source resources and relationships only from the snapshot graph. Reference pictures guide spacing, connector presentation and visual hierarchy, never resource existence or service membership. Read reference images when supplied. OCI official editable stencils are supplied by the local `oci_lenz.draw` helper from assets/oci/library.xml. The helper maps resource types to the official library entries, preserves editable cells, validates graph structure and exports the same file with Draw.io Desktop.
 
-Use VCN boundaries containing public/private subnet containers, with the load balancer in public and app compute in private when supported by evidence. Keep gateways distinct. Show backend sets, route destinations/next hops and NSG membership. Unknown targets stay unknown. Edges describe configuration, not proven connectivity. Card positions must fit their container and not overlap; retain a stable ordering. Supplied node IDs are aliases.
+Use VCN boundaries containing public/private subnet containers, with the load balancer in public and app compute in private when supported by evidence. Keep gateways distinct. Show backend sets, route destinations/next hops and NSG membership. Unknown targets stay unknown. Edges describe configuration, not proven connectivity. Card positions must fit their container and not overlap, except supplied IGW/NAT/SGW boundary attachments which straddle their real VCN right border while remaining inside their compartment; retain a stable ordering. Supplied node IDs are aliases.
 
 Do not alter relation topology to improve appearance. Do not auto-open browsers or send customer data to online diagram services. Do not spawn agents. When PNG generation fails retain XML and report the failure. Inspect PNGs for clipping and missing icons before delivery.
 
@@ -68,7 +68,7 @@ change immutable parent memberships. Report remaining issues as needs_review.
 
 DRG and peering items use only observed attachment and peer_id relationships.
 DRGs are regional resources, not children of one arbitrarily selected VCN.
-LPG uses a logical name tag; DRG/RPC use official stencils. Attachment records
+LPG uses the native routing symbol shown in Oracle Local VCN Peering architecture; DRG/RPC use official stencils. Attachment records
 are internal evidence only; never draw their cards, names or frames. Leave out-of-scope peers unknown. Do not infer direct or transitive
 VCN connectivity, traverse peer scopes or treat configured peering as verified
 traffic. DRG route-policy evaluation remains separate.
@@ -180,3 +180,22 @@ official OKE glyph in the reserved header row. Keep actual subnet name/CIDR and
 API membership; this annotation creates no inventory node or traffic edge. Routing
 and quality treat its full rectangle as a title obstacle. Saved scene signatures
 and resource placements remain compatible.
+
+Foreign Remote Peering uses an external_reference region frame as a top-level
+sibling of the collected region, with supplied remote_peer anchors inside it.
+These frames come only from local RPC peer_region_name evidence, not a foreign
+inventory query. Preserve exact parents/edges, compact measured headers and
+orthogonal network lanes. Do not add foreign VCNs, DRGs, compartments or traffic.
+
+Local Peering uses the native edge label at relative x=0/y=0, with an opaque
+label background directly on the wire. One label per reciprocal LPG pair; retain
+all canonical references. Strict projection validation checks the expected label
+without relaxing source/target/evidence identity. Do not add a separate text box.
+
+IGW/NAT/SGW gateway groups use one compact vertical column at the RIGHT BOTTOM
+VCN boundary. Center each card/icon x exactly on VCN.x+VCN.width; preserve native
+VCN parent and names. Last card bottom must be 12..40px above the VCN bottom
+(prefer 24px), all cards below header_height, group gaps 0..12px (prefer 8px).
+Reserve the inner half against subnets and the outer half plus 12px in the actual
+compartment and neighboring frames. No other kind may cross its container.
+Do not move saved boxes automatically; new boundary scenes need fresh AI layout.

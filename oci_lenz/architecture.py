@@ -75,6 +75,7 @@ def make_scene(snapshot,view='detail'):
     for key in keys:
         c=cells[key];a=aliases[key]
         kind=nodes[key]['kind'] if key in nodes else ('region' if key=='layout-region' else ('service_group' if key.startswith('layout-service-') else 'compartment'))
+        if kind=='remote_region':kind='region'
         container=kind in ('vcn','subnet','ipsec','cross_connect_group','region','compartment','service_group')
         width=170
         if kind in GATEWAY_KINDS:
@@ -85,18 +86,20 @@ def make_scene(snapshot,view='detail'):
                   'min_width':220 if container else width,
                   'min_height':64 if container else card_metrics(compact_nodes[key],width)['height'],
                   'container':container}
-        if not container:items[a]['representation']='name_tag' if kind in ('backend_set','lpg','ipsec_tunnel','exascale_db_storage_vault','vm_cluster_network','edge_origin','file_export','api_deployment','backend_endpoint') else 'icon_label'
+        if not container:items[a]['representation']='name_tag' if kind in ('backend_set','ipsec_tunnel','exascale_db_storage_vault','vm_cluster_network','edge_origin','file_export','api_deployment','backend_endpoint') else 'icon_label'
         if container:
             header=header_metrics(c.get('value',''),220,container_font(kind))
             items[a]['header_height']=header['header_height']
             items[a]['min_height']=max(64,header['header_height']+12)
+        if nodes.get(key,{}).get('kind')=='remote_region':items[a]['external_reference']=True
+        if kind in GATEWAY_KINDS and nodes.get(c.get('parent'),{}).get('kind')=='vcn' and nodes[key].get('vcn_id')==c.get('parent'):items[a]['boundary_side']='right'
         if kind=='subnet':items[a]['public']=bool(nodes[key].get('public'))
         if kind=='service_group':items[a]['shared']=snapshot['presentation']['groups'][int(key.rsplit('-',1)[1])].get('role')=='shared'
     gateway_groups=[]
     for vcn in (k for k in keys if nodes.get(k,{}).get('kind')=='vcn'):
         members=[k for k in keys if nodes.get(k,{}).get('kind') in GATEWAY_KINDS and nodes[k].get('vcn_id')==vcn and items[aliases[k]]['parent']==aliases[vcn]]
         members.sort(key=lambda k:(GATEWAY_KINDS.index(nodes[k]['kind']),k))
-        if members:gateway_groups.append({'vcn':aliases[vcn],'members':[aliases[k] for k in members],'max_gap':12,'edge_inset':40})
+        if members:gateway_groups.append({'vcn':aliases[vcn],'members':[aliases[k] for k in members],'max_gap':12,'edge_inset':40,'boundary_side':'right'})
     request={'view':view,'items':items,'edges':[{'id':'e'+str(i),'source':aliases[e['source']],'target':aliases[display_targets.get(i,e['target'])],'kind':e['kind']} for i,e in enumerate(edges) if e['source'] in aliases and display_targets.get(i,e['target']) in aliases and not ((e['kind']=='ipsec_id' and nodes[e['target']]['kind']=='ipsec') or (e['kind']=='cross_connect_group_id' and nodes[e['target']]['kind']=='cross_connect_group'))],'gateway_groups':gateway_groups,'target_aspect_ratio':1.7}
     from .composition import policy
     request['design_policy']=policy()
@@ -133,13 +136,18 @@ def seed_plan(scene):
             for start in range(0,len(ordinary),columns):
                 x=24;rowh=0
                 for child in ordinary[start:start+columns]:
-                    cw,ch=measure(child);relative[child]=(x,y);x+=cw+24;rowh=max(rowh,ch)
+                    cw,ch=measure(child);relative[child]=(x,y)
+                    overflow=max((scene['items'][k]['min_width']/2 for k in gateway_rows.get(child,[])),default=0)
+                    x+=cw+overflow+24;rowh=max(rowh,ch)
                 w=max(w,x);y+=rowh+24
             if gateways:
-                x=24;rowh=0
+                widths=[measure(child)[0] for child in gateways]
+                w+=max(widths)/2+24
+                total=sum(sizes[child][1] for child in gateways)+8*(len(gateways)-1)
+                y=max(y,max(64,item.get('header_height',48)+16)+total+24)
+                gy=y-24-total
                 for child in gateways:
-                    cw,ch=measure(child);relative[child]=(x,y);x+=cw+8;rowh=max(rowh,ch)
-                w=max(w,x+16);y+=rowh+24
+                    cw,ch=sizes[child];relative[child]=(w-cw/2,gy);gy+=ch+8
             h=max(h,y)
         sizes[k]=(w,h);return w,h
     measure(scene['region']);placements=[]
@@ -150,6 +158,10 @@ def seed_plan(scene):
     position(scene['region'],20,90)
     from .network_layout import orient_seed
     orient_seed(scene,placements)
+    right=max(p['x']+p['width'] for p in placements)+96;y=90
+    for key,item in scene['items'].items():
+        if item['parent'] or key==scene['region']:continue
+        measure(key);position(key,right,y);y+=sizes[key][1]+24
     return {'version':2,'scene_signature':scene['signature'],'placements':placements,'routes':[]}
 
 
@@ -165,16 +177,19 @@ def check_plan(scene,plan):
         if p['width']<item['min_width'] or p['height']<item['min_height']:issues.append('undersized '+key)
         boxes[key]=p
     if set(boxes)!=set(scene['items']):issues.append('missing placements')
+    from .gateway_boundary import plan_extent,plan_docked
     siblings={}
     for k,p in boxes.items():
         parent=scene['items'][k]['parent']
         if parent in boxes:
             q=boxes[parent]
-            if p['x']<q['x']+12 or p['y']<q['y']+scene['items'][parent].get('header_height',48) or p['x']+p['width']>q['x']+q['width']-12 or p['y']+p['height']>q['y']+q['height']-12:
+            extent=plan_extent(scene,boxes,k)
+            docked=plan_docked(scene['items'][k],p,q,scene['items'][parent].get('header_height',48))
+            if not docked and (p['x']<q['x']+12 or p['y']<q['y']+scene['items'][parent].get('header_height',48) or extent['x']+extent['width']>q['x']+q['width']-12 or p['y']+p['height']>q['y']+q['height']-12):
                 issues.append('outside parent '+k+' '+parent)
         for other in siblings.setdefault(parent,[]):
-            q=boxes[other]
-            if p['x']<q['x']+q['width'] and q['x']<p['x']+p['width'] and p['y']<q['y']+q['height'] and q['y']<p['y']+p['height']:
+            q=plan_extent(scene,boxes,other);extent=plan_extent(scene,boxes,k)
+            if p['x']<q['x']+q['width'] and q['x']<extent['x']+extent['width'] and p['y']<q['y']+q['height'] and q['y']<p['y']+p['height']:
                 issues.append('overlap '+k+' '+other)
         siblings[parent].append(k)
     for group in scene['request'].get('gateway_groups',[]):
@@ -182,6 +197,7 @@ def check_plan(scene,plan):
         members=group['members'];parent=boxes[group['vcn']];near={key:set() for key in members}
         for key in members:
             p=boxes[key];item=scene['items'][key]
+            if not plan_docked(item,p,parent,scene['items'][group['vcn']].get('header_height',48)):issues.append('gateway boundary '+key)
             if p['width']>item['min_width']+16 or p['height']>item['min_height']+8:issues.append('gateway footprint '+key)
             for other in members:
                 if other==key:continue
@@ -196,7 +212,7 @@ def check_plan(scene,plan):
         right=max(boxes[k]['x']+boxes[k]['width'] for k in members);bottom=max(boxes[k]['y']+boxes[k]['height'] for k in members)
         insets=(left-parent['x'],parent['x']+parent['width']-right,top-parent['y']-scene['items'][group['vcn']].get('header_height',48),parent['y']+parent['height']-bottom)
         area=sum(boxes[k]['width']*boxes[k]['height'] for k in members)
-        if len(reached)!=len(members) or min(insets)>group['edge_inset'] or (right-left)*(bottom-top)>3*area:
+        if len(reached)!=len(members) or not 12<=insets[3]<=group['edge_inset'] or (right-left)*(bottom-top)>3*area:
             issues.append('gateway cluster '+group['vcn'])
     from .network_layout import direction_issues
     issues.extend(direction_issues(scene,boxes))
@@ -242,11 +258,13 @@ def apply_plan(snapshot,scene,plan,region_only=False):
                 c.set('style',c.get('style')+f'fontSize={11 if kind=="subnet" else font};')
                 if kind in ('vcn','subnet'):
                     c.set('style',c.get('style')+('strokeWidth=1.3;dashPattern=4 3;' if kind=='vcn' else 'strokeWidth=0.7;strokeColor=#C6977D;dashPattern=2 3;'))
-            if key in nodes and nodes[key]['kind'] not in ('vcn','subnet','ipsec','cross_connect_group'):
+            if key in nodes and nodes[key]['kind'] not in ('vcn','subnet','ipsec','cross_connect_group','remote_region'):
                 style_card(page.find('mxGraphModel/root'),c,compact_nodes[key],p['width'])
                 icon=cells.get(key+'-icon')
                 if icon is not None:
                     ig=icon.find('mxGeometry');ig.set('x',str((p['width']-float(ig.get('width')))/2))
+        from .gateway_boundary import decorate
+        decorate(page.find('mxGraphModel/root'),nodes)
         if page.get('id')!='region':
             # Detail pages renumber compartment frames. Preserve the model's
             # internal VCN layout and crop only the surrounding page frames.
@@ -256,10 +274,12 @@ def apply_plan(snapshot,scene,plan,region_only=False):
                 children=[v for k,v in cells.items() if v.get('parent')==key and k in nodes and nodes[k]['kind'] in ({'vcn','oke_cluster'} | REGIONAL_KINDS | APPLICATION_KINDS)]
                 if not children:continue
                 geometries=[v.find('mxGeometry') for v in children]
+                from .gateway_boundary import native_width
+                overflow={v.get('id'):native_width(v.get('id'),cells,nodes)-float(v.find('mxGeometry').get('width')) for v in children}
                 dx=min(float(g.get('x')) for g in geometries)-24
                 dy=min(float(g.get('y')) for g in geometries)-64
                 for g in geometries:g.set('x',str(float(g.get('x'))-dx));g.set('y',str(float(g.get('y'))-dy))
-                w=max(float(g.get('x'))+float(g.get('width')) for g in geometries)+24
+                w=max(float(v.find('mxGeometry').get('x'))+float(v.find('mxGeometry').get('width'))+overflow[v.get('id')] for v in children)+24
                 h=max(float(g.get('y'))+float(g.get('height')) for g in geometries)+24
                 g=c.find('mxGeometry');g.set('x',str(right));g.set('y','64');g.set('width',str(w));g.set('height',str(h))
                 right+=w+24;bottom=max(bottom,h+88)
@@ -296,6 +316,8 @@ def apply_plan(snapshot,scene,plan,region_only=False):
         decorate_pod_subnets(page.find('mxGraphModel/root'),nodes)
         from .routing import route_native_edges
         route_native_edges(page.find('mxGraphModel/root'),nodes)
+        from .peering_labels import apply_local_peering_labels
+        apply_local_peering_labels(page.find('mxGraphModel/root'),nodes)
     if region_only:return E.tostring(doc,encoding='unicode')
     append_information_index(doc,snapshot,nodes)
     return E.tostring(doc,encoding='unicode')
@@ -348,14 +370,16 @@ def apply_scope_heading(doc,snapshot):
         notice=page.find("mxGraphModel/root/mxCell[@id='notice']")
         region=page.find("mxGraphModel/root/mxCell[@id='layout-region']/mxGeometry")
         if notice is None or region is None:continue
-        width=float(region.get('width'));text=wrap_text(scope_title(snapshot),max(1,width),14)
+        from .remote_regions import frame_bounds
+        x,y,width,_=frame_bounds(page.find('mxGraphModel/root'))
+        text=wrap_text(scope_title(snapshot),max(1,width),14)
         height=18*len(text.split('\n'))+8
         notice.set('value',text)
         notice.set('style','text;whiteSpace=wrap;html=0;fontSize=14;align=left;verticalAlign=top;spacing=0;')
-        g=notice.find('mxGeometry');g.set('x',region.get('x','20'));g.set('width',str(width));g.set('height',str(height))
+        g=notice.find('mxGeometry');g.set('x',str(x) if page.find("mxGraphModel/root/mxCell[@ociExternalRegion='1']") is not None else region.get('x','20'));g.set('width',str(width));g.set('height',str(height))
         # Follow the frame after boundary cropping instead of leaving a blank
         # page band. Long headings still grow upward; AI geometry is unchanged.
-        g.set('y',str(float(region.get('y'))-height-16))
+        g.set('y',str(y-height-16))
 
 
 def apply_generation_notices(doc,plan):
@@ -365,10 +389,11 @@ def apply_generation_notices(doc,plan):
     text+=' 실제 OCI 리소스 및 설정과 대조·검증한 후 사용해 주세요.'
     for page in doc.findall('diagram'):
         root=page.find('mxGraphModel/root')
-        frame=root.find("mxCell[@id='layout-region']/mxGeometry")
-        if frame is not None:
-            x=float(frame.get('x'));width=float(frame.get('width'))
-            bottom=float(frame.get('y'))+float(frame.get('height'))
+        from .remote_regions import frame_bounds
+        bounds=frame_bounds(root)
+        if bounds is not None:
+            x,y,width,height=bounds
+            bottom=y+height
         else:
             x=30;width=1100
             bottom=max((float(g.get('y'))+float(g.get('height')) for g in root.findall("mxCell[@vertex='1']/mxGeometry")),default=30)
@@ -393,8 +418,9 @@ def validate_generation_notices(doc):
             if g is None:raise ValueError('missing generation notice geometry')
             x,y,w,h=(float(g.get(k,0)) for k in ('x','y','width','height'))
             required=16*len(wrap_text(c.get('value',''),max(1,w),12).split('\n'))+4
-            frame=root.find("mxCell[@id='layout-region']/mxGeometry")
-            bottom=(float(frame.get('y'))+float(frame.get('height')) if frame is not None else
+            from .remote_regions import frame_bounds
+            bounds=frame_bounds(root)
+            bottom=(bounds[1]+bounds[3] if bounds is not None else
                     max((float(v.get('y'))+float(v.get('height')) for cell in root.findall("mxCell[@vertex='1']") if cell is not c for v in cell.findall('mxGeometry')),default=30))
             if not all(math.isfinite(v) for v in (x,y,w,h)) or w<=0 or h<required or y<bottom+16:
                 raise ValueError('generation notice clipping or overlap')

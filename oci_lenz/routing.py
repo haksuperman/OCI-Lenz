@@ -210,14 +210,14 @@ def _route_native_edges(root,nodes,future=()):
         if p in cells and cells[p].find('mxGeometry') is not None:
             px,py,_,_=rectangle(p);x+=px;y+=py
         return x,y,float(g.get('width',0)),float(g.get('height',0))
-    rectangles={k:visible_rectangle(cells[k],rectangle(k)) for k in nodes if k in cells and nodes[k]['kind'] not in ('vcn','subnet','ipsec','cross_connect_group') and cells[k].get('visible')!='0'}
+    rectangles={k:visible_rectangle(cells[k],rectangle(k)) for k in nodes if k in cells and nodes[k]['kind'] not in ('vcn','subnet','ipsec','cross_connect_group','remote_region') and cells[k].get('visible')!='0'}
     # Container borders remain traversable, but their visible title lines do
     # not. Use the same width estimate as local typography, with a small gap.
     titles=[]
     for key,c in cells.items():
         style=c.get('style','')
         if c.get('visible')=='0' or 'verticalAlign=top;' not in style or 'align=left;' not in style:continue
-        if nodes.get(key,{}).get('kind') not in ('vcn','subnet','ipsec','cross_connect_group') and not key.startswith('layout-'):continue
+        if nodes.get(key,{}).get('kind') not in ('vcn','subnet','ipsec','cross_connect_group','remote_region') and not key.startswith('layout-'):continue
         options=dict(p.split('=',1) for p in style.split(';') if '=' in p)
         size=float(options.get('fontSize',12));spacing=float(options.get('spacing',12))
         x,y,w,h=rectangle(key)
@@ -245,7 +245,12 @@ def _route_native_edges(root,nodes,future=()):
             if glyph is not None:
                 gx,gy,gw,gh=glyph
                 if anchor[0] in (0,1):
-                    point=(gx+gw*anchor[0],gy+gh*anchor[1]);corridor=(x+w*anchor[0],point[1])
+                    point=(gx+gw*anchor[0],gy+gh*anchor[1])
+                    # Absorb only tiny row offsets on the central glyph face.
+                    # Keep independent off-center landing ports and all stubs.
+                    if anchor[1]==0.5 and aligned is not None and abs(aligned-point[1])<=8 and gy+gh*.2<=aligned<=gy+gh*.8:
+                        point=(point[0],aligned)
+                    corridor=(x+w*anchor[0],point[1])
                 elif anchor[1]==0:point=(gx+gw*anchor[0],gy);corridor=point
             elif key not in rectangles and anchor[0] in (0,1) and aligned is not None:
                 st=dict(p.split('=',1) for p in cells[key].get('style','').split(';') if '=' in p)
@@ -259,7 +264,7 @@ def _route_native_edges(root,nodes,future=()):
             if anchor[0] in (0,1):corridor=(x-clearance if anchor[0]==0 else x+w+clearance,point[1])
             elif anchor[1]==0:corridor=(point[0],min(y,point[1])-clearance)
             else:corridor=(point[0],max(y+h,point[1])+clearance)
-            if not any(inside(point,r) or inside(corridor,r) for r in titles) and not any(inside(corridor,r) for other_key,r in rectangles.items() if other_key!=key):
+            if not any(inside(point,r) or inside(corridor,r) for r in titles) and not any(inside(point,r) or inside(corridor,r) for other_key,r in rectangles.items() if other_key!=key):
                 relative=((point[0]-full[0])/full[2],(point[1]-full[1])/full[3])
                 return point,relative,corridor
         raise ValueError('no clear endpoint outside container title')

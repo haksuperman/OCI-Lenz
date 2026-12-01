@@ -404,3 +404,44 @@ and official OKE stencil. Retain the actual Subnet identity, name, CIDR and API
 parent. Do not create a Pod resource or infer traffic. Decorate after applying
 model geometry, preserving scene signatures and saved layouts. Route around the
 full badge rectangle and include it in title intrusion assessment.
+
+
+## 041 — Foreign RPC region references without scope expansion
+Use locally returned RemotePeeringConnection.peer_region_name to distinguish a
+foreign peer anchor from generic unknowns. Keep canonical graph IDs and evidence,
+projecting a separate editable region frame and reference point only. Group by
+consistent region, keep distinct peers, and retain unknowns when evidence is
+missing, conflicting, same-region or shared with unrelated relationships. Do not
+query the remote region, guess a VCN/DRG or classify all missing targets as external.
+External roots follow ordinary AI geometry, title avoidance, footer and quality
+bounds. New structure invalidates old layouts explicitly instead of moving them.
+
+
+## 042 — Architecture LPG art and bounded glyph-side alignment
+Use the native circular routing symbol shown for LPG in Oracle's Local VCN
+Peering architecture diagram. OCI Library entry 30 supplies matching editable
+vectors although its library title is Dynamic Routing Gateway; the resource
+remains LPG with unchanged API identity, VCN parent and edges. Normalize painted
+bounds to 54×54. Do not use the purple Console Network Visualizer glyph. Existing
+name-tag layouts need a fresh scene; same-footprint icon layouts remain reusable.
+At central glyph side faces, use a supplied nearby row within 8px and the central
+60% of the glyph. Preserve independent off-center landings, normal stubs, title
+and resource clearance. This removes small orthogonal doglegs; it is not evidence
+that every reported visual slant has been reproduced or fixed.
+
+Local Peering labels sit directly on the wire, with a label background. Keep one
+native edge label per reciprocal LPG pair and preserve every canonical API edge.
+
+
+## 043 — Gateway symbols straddle the real VCN boundary
+IGW/NAT/SGW alone use a compact bottom-right vertical boundary column. The API
+VCN remains their native parent; card center x equals the VCN right edge. Reserve
+the interior half from subnet content and the external half in ancestors/sibling
+clearance. Keep the last caption 12..40px above the bottom. A local background
+behind the whole resource masks the border without covering native labels. Scope
+the containment exception by both kind and observed VCN identity; unknown owners
+stay undocked. Reject invalid placement, non-finite geometry and partial groups.
+Update scene metadata, seeds, native validation, title/crop guidance and endpoint
+collision checks together. Migrate the synthetic DB regression fixture explicitly
+for the new geometry contract while retaining all DB conflict assertions. Never
+migrate customer plans silently or query missing VCNs to make the drawing fit.

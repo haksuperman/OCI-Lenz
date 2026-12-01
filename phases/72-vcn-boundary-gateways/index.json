@@ -1,0 +1,30 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "72-vcn-boundary-gateways",
+  "steps": [
+    {
+      "step": 0,
+      "name": "api-owned-gateways-on-vcn-border",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_gateway_boundary",
+          "tests.test_gateway_layout",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

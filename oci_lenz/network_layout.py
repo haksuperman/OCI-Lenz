@@ -34,7 +34,7 @@ def network_groups(nodes,edges,aliases):
                 if member_kind=='rpc' and resolve(nodes[member].get('drg_id'))==key:above.add(member)
             for member in list(above):
                 peer=target(member,'peer_id')
-                if peer:above.add(peer)
+                if peer and nodes[peer]['kind']!='remote_peer':above.add(peer)
             fastconnect={k for k in aliases if nodes.get(k,{}).get('kind')=='virtual_circuit' and resolve(nodes[k].get('gateway_id'))==key}
             fastconnect.update(e['target'] for e in edges if e['kind']=='drg_network' and e['source']==key and e['target'] in aliases and (e.get('network_type')=='VIRTUAL_CIRCUIT' or nodes[e['target']]['kind']=='virtual_circuit'))
             for _ in range(len(nodes)):

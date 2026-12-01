@@ -164,7 +164,7 @@ wrapper for DRGs, all attachment types, LPGs and RPCs. Attachment network_detail
 take priority over deprecated vcn_id. Only allowlisted IDs/type/peering state and
 peer region are stored. No remote region, tenant or compartment is traversed.
 Graph edges retain exact field evidence; peers missing from the selected scope
-stay unknown and visible in overview. DRG/RPC icons and logical LPG tags join the same alias-only AI pipeline.
+stay unknown and visible in overview. DRG/RPC icons and official LPG architecture symbols join the same alias-only AI pipeline.
 Attachment records remain internal evidence; their cards are not drawn. No direct/transitive VCN peering edge
 or traffic reachability is invented. DRG route/distribution policies remain
 unsupported. Search reconciliation still covers the original supported types;
@@ -766,3 +766,32 @@ official OKE glyph in the reserved header row. Keep actual subnet name/CIDR and
 API membership; this annotation creates no inventory node or traffic edge. Routing
 and quality treat its full rectangle as a title obstacle. Saved scene signatures
 and resource placements remain compatible.
+
+`remote_regions.project` decorates only unresolved RPC peer targets with consistent,
+valid foreign `peer_region_name` evidence. Canonical inventory/edges are unchanged.
+A derived remote_region frame is a sibling of the collected region; remote_peer
+anchors retain canonical endpoint identity and official RPC stencils. No VCN/DRG
+or compartment membership is invented. Model scenes expose only aliases and an
+external_reference flag. The region container uses the same native style and
+header geometry as the collected region. Native routing avoids its title; canvas
+quality and generation footer bounds cover all root regions. Optional detail
+pages include only the external frames required by their visible peer references.
+Changed references require a fresh scene signature; no saved boxes are repacked.
+
+Local Peering uses the native edge label at relative x=0/y=0, with an opaque
+label background directly on the wire. One label per reciprocal LPG pair; retain
+all canonical references. Strict projection validation checks the expected label
+without relaxing source/target/evidence identity. Do not add a separate text box.
+
+`gateway_boundary` scopes boundary straddling to observed IGW/NAT/SGW ownership.
+Scene items carry boundary_side=right and compact bottom-right gateway groups.
+The same predicate validates a card center exactly on its VCN right edge; all
+other children retain ordinary containment. The VCN's occupied width includes
+boundary overflow for ancestor containment and sibling conflicts, without changing
+the native API parent. Detail-page crop accounts for the same external half.
+A native sibling backplate precedes the whole gateway to mask the border behind
+both the official glyph and its attached label. It is a presentation component,
+not an inventory node. Routing rejects both endpoints and stubs inside foreign
+resource content, including a gateway covering the VCN border. Boundary crop
+feedback pins the occupied right edge. Saved old layouts fail the new signature;
+no production geometry is silently resized or repacked.

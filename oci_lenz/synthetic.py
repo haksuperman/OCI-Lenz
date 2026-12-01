@@ -4,14 +4,18 @@ from collections import Counter
 
 from .database_synthetic import CASES as DATABASE_CASES
 
-SCENARIOS=('oke','nlb-backends','application-services','file-storage','api-gateway','functions','goldengate','regional-services','regional-services-only','cache-nosql','nosql','nosql-only','managed-data','oci-cache','postgresql','opensearch','backend-status','edge-waf','regional-waf','network-load-balancer','long-names','dense','fanout','cross-compartment','unresolved','empty','network-peering','base-database','ipsec-vpn','drg-centered','fastconnect',*DATABASE_CASES)
+SCENARIOS=('remote-regions','oke','nlb-backends','application-services','file-storage','api-gateway','functions','goldengate','regional-services','regional-services-only','cache-nosql','nosql','nosql-only','managed-data','oci-cache','postgresql','opensearch','backend-status','edge-waf','regional-waf','network-load-balancer','long-names','dense','fanout','cross-compartment','unresolved','empty','network-peering','base-database','ipsec-vpn','drg-centered','fastconnect',*DATABASE_CASES)
 
 
 def build_scenario(case):
     from .model import sample
     if case not in SCENARIOS:raise ValueError('unknown synthetic matrix case')
     s=sample('overview' if case in ('cross-compartment','network-peering') else 'basic')
-    if case=='oke':
+    if case=='remote-regions':
+        s['resources'].extend([{'id':'qa-drg','kind':'drg','name':'Synthetic DRG'},
+            {'id':'qa-rpc','kind':'rpc','name':'Synthetic Tokyo peer','drg_id':'qa-drg','peer_id':'qa-foreign-rpc','peer_region_name':'ap-tokyo-1','peering_status':'PEERED'},
+            {'id':'qa-rpc-2','kind':'rpc','name':'Synthetic Tokyo peer 2','drg_id':'qa-drg','peer_id':'qa-foreign-rpc-2','peer_region_name':'ap-tokyo-1','peering_status':'PEERED'}])
+    elif case=='oke':
         s['resources'].extend([
             {'id':'qa-oke','kind':'oke_cluster','name':'Synthetic OKE Production','vcn_id':'vcn','subnet_id':'public','nsg_ids':['app-nsg'],
              'private_ips':['10.0.1.90'],'primary_private_ip':'10.0.1.90','public_ip':'192.0.2.90',
