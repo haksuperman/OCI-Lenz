@@ -69,10 +69,10 @@ class BackendBadgeTests(unittest.TestCase):
         self.assertEqual(graph(s),canonical);self.assertEqual(s,before)
         self.assertEqual(render(display),xml)
 
-    def test_badges_apply_to_detail_pages_and_known_targets_remain_visible(self):
+    def test_badges_and_known_targets_remain_visible(self):
         s,key=self.snapshot([{'ip_address':'10.0.1.10','port':80},
                              {'ip_address':'203.0.113.20','port':80}])
-        xml=render(prepare_display(s),detail_pages=True);validate(xml,prepare_display(s))
+        xml=render(prepare_display(s));validate(xml,prepare_display(s))
         for page in E.fromstring(xml).findall('diagram'):
             if page.get('id')=='information-index':continue
             cells={c.get('id'):c for c in page.iter('mxCell')}

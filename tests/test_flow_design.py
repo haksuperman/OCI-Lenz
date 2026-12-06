@@ -71,13 +71,12 @@ class FlowDesignTests(unittest.TestCase):
 
     def test_unknown_route_targets_do_not_float_in_backend_overview(self):
         s=prepare_display(sample('unresolved'));nodes,edges=graph(s)
-        scene=make_scene(s,view='overview');detail=make_scene(s)
+        scene=make_scene(s)
         flow_targets={e['target'] for e in edges if e['kind'] in ('backend','lb_id')}
         doc=E.fromstring(apply_design(s));cells={c.get('id'):c for c in doc.find('diagram').iter('mxCell')}
         for key,r in nodes.items():
             if r['kind']!='unknown':continue
             backend_only=all(e['kind']=='backend' for e in edges if e['target']==key)
-            self.assertEqual(key in detail['aliases'],not backend_only)
             self.assertEqual(key in scene['aliases'],key in flow_targets and not backend_only)
             self.assertEqual(cells[key].get('visible')=='0',key not in flow_targets or backend_only)
         self.assertTrue(set(nodes)<=set(cells))

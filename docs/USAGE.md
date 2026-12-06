@@ -1,8 +1,11 @@
-# Install and run
+<a name="install-and-run"></a>
+# 설치 및 실행
 
-For first-time setup and Codex/Hermes project workflows, read [ONBOARDING.md](ONBOARDING.md). Use `oci-lenz doctor --json` to check prerequisites without OCI/model requests.
+**한국어** · [English](en/USAGE.md)
 
-Python 3.10+, Git, authenticated Codex CLI, and Draw.io Desktop are required for the full flow. OCI API credentials are only required by collect. Codex authentication is separate from OCI API signing; the app does not manage OAuth or customer accounts.
+처음 설치하거나 Codex·Hermes에 프로젝트를 연결할 때는 [첫 실행 안내](ONBOARDING.md)를 따르세요. `oci-lenz doctor --json`으로 OCI나 모델을 호출하지 않고 준비 상태를 확인할 수 있습니다. PNG가 필요하면 Draw.io Desktop을 설치하세요. 실제 조회는 로컬 OCI API 서명 프로필을 사용하며, AI 로그인과 별개입니다.
+
+기본 구성도는 저장소의 Draw.io 스킬과 가상 참고 이미지를 사용합니다. `--references /local/sanitized-reference-images`는 사용자 지정 PNG/JPEG를 모델에 보냅니다. 모델은 절대 좌표의 컨테이너·리소스 사각형과 선택적인 경로점을 제안합니다. 생성기는 실제 이름·아이콘을 로컬에서 적용하고 XML을 검증합니다. 유효하지 않은 배치는 최대 두 번 수정 요청을 받습니다. `--no-ai`로 진단용 배치를 명시적으로 선택할 수 있습니다.
 
 ```sh
 git clone https://github.com/haksuperman/OCI-Lenz.git
@@ -14,20 +17,18 @@ oci-lenz sample --output /tmp/oci-lenz-sample
 oci-lenz draw --snapshot /tmp/oci-lenz-sample/snapshot.json --output /tmp/oci-lenz-diagram
 ```
 
-Project skills are available on the next Codex turn. The CLI also loads their pinned instructions explicitly. Default architecture design includes a bundled, independently synthetic composition image. To replace it add `--references /local/sanitized-reference-images`; supplied PNG/JPEGs become AI input. No customer reference pictures are bundled.
+<a name="ai-authentication-on-each-installation"></a>
+## 설치별 AI 인증
 
-The default architecture style invokes the official jgraph Draw.io skill plus
-the OCI adapter through the selected model provider. AI designs absolute
-rectangles for every container and resource, plus optional edge waypoints.
-Helpers apply those coordinates without replacing them with a fixed grid,
-import native Oracle icons, apply real local labels, validate the graph and
-export the same XML. Invalid geometry is returned to the model for up to two
-repairs (three requests maximum); failure never silently switches to a template.
-`--no-ai` explicitly uses a deterministic seed for diagnostics only.
+기본 `--ai-provider codex`는 각 사용자의 로컬 Codex CLI 로그인을 사용합니다. `--model`을 생략하면 로컬 설정을 따릅니다. OpenAI API 제공자에는 이미지 입력과 구조화 출력을 지원하는 모델과 `OPENAI_API_KEY`가 필요합니다. 키는 비밀 관리 도구를 통해 실행 환경에 전달하세요. `OCI_LENZ_AI_PROVIDER`와 `OCI_LENZ_AI_MODEL`에 비밀이 아닌 기본값을 지정할 수 있습니다. OpenAI 요청에는 `store=false`를 사용합니다.
 
-## AI authentication on each installation
+모델에는 별칭, 관계 유형, 공개·비공개 Subnet 구분, 라벨의 크기와 선택된 참고 이미지를 전달합니다. 실제 이름·OCID·주소와 인증 설정은 로컬에서만 사용합니다. 구성도는 관측된 대표 IP와 이름을 보여 주고, 편집 가능한 정보 부록에는 전체 주소, 리스너와 백엔드 포트를 담습니다. 우선 주소는 관측된 주 VNIC를 기준으로 선택합니다. 이전 기록에는 관측값을 대표 주소로만 표시합니다. CIDR과 API 근거는 유지합니다.
 
-The default `--ai-provider codex` uses that user's local Codex CLI login:
+스냅샷의 `scope.tenancy_name`과 `scope.compartment_names`를 제목에 사용합니다. 이름이 없으면 `이름 미확인`을 표시합니다. `--redact`는 제목의 이름도 숨깁니다. Draw.io와 본문 PNG에는 `<테넌시명>_architecture_<YYYYMMDD>` 형식을 적용하며 PC의 현지 생성일을 사용합니다. 파일명에 사용할 수 없는 문자는 `_`로 바뀝니다. 이름이 없으면 `unknown-tenancy`, 공유 모드에서는 `redacted-tenancy`입니다. 같은 날의 여러 결과는 별도 출력 폴더에서 관리하세요.
+
+본문에는 VCN과 Subnet 경계를 표시합니다. VNIC·NSG·라우트 테이블과 기술 연결선의 XML은 보존하고, 편집 가능한 정보 부록에서 세부 정보를 확인할 수 있습니다. 버전 3 배치의 overview 서명이 인벤토리와 라벨 크기에 일치하면 재사용할 수 있습니다. 직각 경로는 카드와 제목을 피합니다. Backend Set은 편집 가능한 이름 태그입니다. 공용 분기선은 같은 Backend Set의 실제 연결에만 적용합니다. 같은 VCN의 IGW·NAT·Service Gateway는 해당 경계에 배치합니다.
+
+- [참고](https://api.openai.com/v1/responses)
 
 ```sh
 codex login
@@ -36,89 +37,21 @@ oci-lenz draw --snapshot /local/private-output/snapshot.json \
   --output /local/private-diagram --ai-provider codex --model YOUR_CODEX_MODEL
 ```
 
-Omit --model to use the local Codex model. Architecture uses high reasoning
-effort. Each user signs in
-independently; the app does not copy OAuth tokens or register accounts. Codex CLI
-is needed only for the Codex provider.
-
-For a direct OpenAI Responses API connection, set OPENAI_API_KEY in the runtime
-environment using a local secret manager. Do not put literal keys in commands,
-project files, snapshots or logs. Choose a vision/structured-output capable
-model available to that account:
-
 ```sh
 oci-lenz draw --snapshot /local/private-output/snapshot.json \
   --output /local/private-diagram --ai-provider openai --model YOUR_API_MODEL
 ```
 
-OCI_LENZ_AI_PROVIDER and OCI_LENZ_AI_MODEL provide optional non-secret defaults.
-The API adapter uses https://api.openai.com/v1/responses with store=false; this
-does not change provider retention policies. Reference images go to the selected
-provider. Names, OCIDs, IPs and credential/config contents do not: only alias IDs,
-relationship kinds, subnet public/private flags and label footprints are sent.
-API failures never print response bodies. API live execution requires a user key
-and model; the transport adapter is tested with mocks.
+<a name="service-presentation-and-visual-review"></a>
+## 서비스 그룹과 시각 검토
 
-The editable information-index page retains all collected addresses and network
-configuration. Architecture resource labels show the actual name and observed
-representative private/public IPs only. Resources without an observed IP show
-their name alone. Network boundaries retain CIDRs. Listener/backend port summaries
-and information-index reminders are omitted from the architecture captions.
-PNG output includes information-index.png. Replay requires matching inventory
-IDs and label footprints; mismatched plans are rejected. Old hint-only layouts
-from the retired inventory/service-map modes must be regenerated with the default
-architecture renderer. Their original Draw.io files remain editable in Desktop.
+여러 VCN에 걸치는 서비스는 저장소 밖의 그룹 JSON을 `--groups`에 전달하세요. VCN 중복과 미확인 ID는 거부합니다. 저장된 배치를 재생할 때도 같은 그룹 파일을 사용합니다. 기본 배치는 API 컴파트먼트와 관측 관계를 사용합니다. 이름과 IP는 해당 리소스 도형의 편집 가능한 라벨입니다.
 
-The top heading shows tenancy name, selected compartment names and region from
-snapshot scope metadata. New collection stores `scope.tenancy_name` and
-`scope.compartment_names` using read-only identity APIs. Missing names in older
-snapshots or denied lookups display `이름 미확인`, never an OCID or a guessed name.
-Recollect to obtain names; draw/replay itself never reads OCI credentials or
-requests identity metadata. `--redact` also hides these scope names, and AI
-layout requests and masked previews never receive them. The overview PNG is
-`architecture.png`; older output folders may still contain a previous
-`region.png`, which is not updated by subsequent exports.
+새 AI 배치에서 PNG를 만들면 마스킹한 이미지로 기본 시각 검토를 수행합니다. 이름·주소·그룹 제목을 가리고 라벨 크기를 유지합니다. 미리보기에는 텍스트 메타데이터와 임베디드 XML을 허용하지 않습니다. `--review-rounds`는 0–2이며 기본 1입니다. 수정안은 근거·잘림·겹침 검증을 통과해야 합니다. 남은 문제는 `needs_review`로 기록합니다. `--review-rounds 0`, `--no-ai`, `--no-png`와 배치 재사용은 추가 모델 검토를 생략합니다.
 
-Default output is one whole-environment architecture canvas, with an editable
-Resource information appendix. VCNs and subnets are boundaries inside the same
-canvas; no separate VCN architecture pages are created unless --detail-pages is
-specified. Version-3 plans use a dedicated AI overview scene, excluding technical
-VNIC/NSG/route cards and unknown endpoints belonging only to hidden technical
-relations from layout so they do not leave empty lanes or floating labels.
-Unresolved LB/backend endpoints remain visible. Native hidden cells and all
-evidence are retained. Optional VCN detail pages use an independent
-AI scene with the complete network inventory. Only top-level version-3 layouts
-are accepted; older layouts require regeneration.
-Local orthogonal routing avoids visible resource content without changing model
-placements, and keeps connectors clear of measured container title lines.
-Connectors attach to the symbol or caption rather than an oversized invisible
-card border. Backend Sets appear as compact editable name tags, preserving
-their separate ownership/backend evidence without duplicating the LB icon.
-IGW/NAT/Service gateways belonging to the same known VCN are placed together
-along one edge with small gaps and content-sized cards. Larger groups can use a
-compact grid. This is presentation based on VCN ownership, without a new service
-group or a visible grouping frame. Scattered gateway proposals require repair.
-Container borders remain traversable; rerender a saved layout to apply routing
-fixes without another AI request. This checks geometry, not actual traffic reachability or universal
-visual optimality. Sparse/dense, multiple compartments, unresolved targets, long
-names and many secondary IPs are regression cases; new layouts still need visual
-review before delivery.
+`collect`는 명시한 리전과 컴파트먼트 조합만 조회합니다. `--region`과 `--compartment-id`를 반복 지정할 수 있습니다. 별도 SDK 설정은 `--config-file`로 선택합니다. 관계는 선택 범위 병합 후 해석합니다. VNIC가 없는 인스턴스도 보존하며 범위 밖 참조는 미확인으로 둡니다. 실제 파일은 Git 밖에 보관하세요. `--redact`는 공유 PNG에서 이름·주소·그룹 제목과 기본 경로를 제외한 경로 목적지를 가립니다. Draw.io XML에는 내부 식별자가 남습니다.
 
-Operational cards prioritize an observed primary-VNIC private address and public
-address, when recorded; legacy snapshots use an observed representative address
-without claiming it is primary. All addresses remain in the information index.
-Listener protocol/ports and backend targets remain in the information appendix. New collection
-uses GetLoadBalancer for allowlisted listener details and GetVnic primary fields.
-Existing snapshots must be recollected for fields not previously stored.
-Backend fanout shares a clear trunk only within one Backend Set; native evidence
-edges are never merged. Mixed-direction layouts retain individual clear routes.
-
-## Service presentation and visual review
-
-Use explicit service groups when a business service spans multiple VCNs. The app
-does not infer business ownership from resource names. Without group metadata it
-keeps API-compartment grouping and evidenced backend flow. Store customer group
-files outside the repository. Example local JSON:
+`draw`는 Draw.io와 본문 PNG, `information-index.png`, `coverage.json`, `validation.json`, `visual-review.json`을 생성합니다. AI 배치 파일은 `skill-layout.json`이고, `validation.json`의 `architecture_file`에서 Draw.io 이름을 확인할 수 있습니다.
 
 ```json
 {"groups":[
@@ -126,29 +59,6 @@ files outside the repository. Example local JSON:
   {"label":"Shared services","role":"shared","vcn_ids":["VCN_OCID_3"]}
 ]}
 ```
-
-Pass --groups /local/service-groups.json to draw. Resource membership and API
-evidence are preserved; duplicate/unknown VCN assignments are rejected. Supply
-the same group file on replay. Resource names and details are stored in the
-resource shape's own editable text, not separate text boxes. Select the resource
-and edit its label in Draw.io; dragging the resource carries the symbol and text
-together. Names are bold; observed IP labels
-are smaller and muted. Unicode-aware measurement computes card heights.
-
-Fresh architecture generations with PNG output run model visual review by
-default. A separately rendered preview masks names, addresses and group labels
-while preserving geometry/text footprints. PNG textual metadata and embedded XML
-are rejected. The model sees the preview plus the selected reference images and
-may revise the complete overview geometry. Every revision undergoes evidence,
-clipping and overlap validation. --review-rounds 1 (default) permits one revision
-and a final inspection; 2 permits two revisions. Remaining issues are recorded
-as needs_review in visual-review.json, not reported as a pass. Human acceptance
-is still required for subjective quality.
-
---review-rounds 0 explicitly disables visual review. --no-ai, --no-png and saved
-layout replay make no additional review calls. Review adds model latency/cost
-and requires Draw.io Desktop for the masked preview. Original customer images
-and unmasked customer output PNGs are not automatically uploaded.
 
 ```sh
 oci-lenz draw --snapshot /tmp/oci-lenz-sample/snapshot.json --output /tmp/oci-lenz-repeat \
@@ -159,45 +69,20 @@ oci-lenz draw --snapshot /local/private-output/snapshot.json \
   --references /local/reference-images --output /local/private-diagram
 ```
 
-Set `--config-file /path/to/config` on collect when needed. Collection is scoped by region and explicitly selected compartments, with no VCN selection/filter. All supported resources returned for those compartments are retained, including instances with no observed VNIC and references to networks outside the selected compartments. Repeat `--region` and `--compartment-id` to explicitly select multiple regions and compartments. Collection visits only the Cartesian product of those selections; duplicate arguments are collected once. Their snapshots are combined before relationship resolution; references outside that set stay unresolved. No automatic tenancy-wide crawl. An attached VNIC is fetched to establish instance relationships. Profile keys/passwords are read by the SDK only.
+<a name="drawio-on-servers"></a>
+## 서버에서 Draw.io 실행
 
-Default output is an operational customer diagram: actual names, observed private
-and public VNIC addresses (including secondary VNICs), LB addresses, backend
-endpoints, network CIDRs and route destinations are retained. Keep all real
-snapshots, Draw.io files and PNGs outside Git. The collector stores only needed
-fields; older snapshots lack public IP/LB/CIDR fields and must be recollected to
-add them. Missing addresses are never inferred. Names/IPs are applied locally;
-Codex still receives only alias IDs, types and relationship structure.
+실행 경로가 표준 위치에 없으면 `DRAWIO_BIN`으로 지정하세요. Linux에서는 Draw.io Desktop과 Xvfb를 설치하세요. `DISPLAY`가 없고 `xvfb-run`을 사용할 수 있으면 대체 화면을 사용합니다. Electron 샌드박스는 유지하세요. 서버 PNG 실행은 별도 검증이 필요합니다.
 
-For a separate sharing PNG, explicitly use `draw --redact`: visible names, IPs,
-group names and non-default route destinations are hidden. This is not a complete
-anonymizer for Draw.io XML: cell IDs still contain internal identifiers. PNGs
-never embed XML. GitHub examples must use synthetic data and undergo publication
-review; do not publish customer-derived files merely because --redact was used.
+<a name="diagnose"></a>
+## 진단
 
-Outputs: architecture.drawio, architecture.png, vcn-N.png, coverage.json, validation.json and (with AI) skill-layout.json. VCN PNG ordering follows VCN IDs. PNGs are exported from the same XML and the XML is retained. Region page currently shows the full scoped inventory; large inventories may need future pagination. Reference count and input image size should be kept modest for Codex.
+`draw`는 AI 배치 시작과 PNG 내보내기 시작을 표시합니다. AI 요청 제한은 기본 600초이고 `--skill-timeout 900`으로 15분을 줄 수 있습니다. 내보내기는 페이지별 최대 120초입니다. 실패 시 원문 SDK 오류나 하위 프로세스 출력 대신 서비스·API·상태를 확인하세요. 배치가 저장되면 `--reuse-layout`으로 재호출 없이 내보내기를 재시도할 수 있습니다. `--no-png`는 XML만 확인하는 데 사용합니다. `python3 -m unittest discover -s tests -v`, `codex login status`, `"$DRAWIO_BIN" --help`로 각 단계를 확인할 수 있습니다. 부분 수집에서는 `coverage.json`을 먼저 확인하세요.
 
-## Draw.io on servers
+<a name="synthetic-architecture-overview"></a>
+## 가상 아키텍처 개요
 
-Set `DRAWIO_BIN` to the Draw.io Desktop executable. macOS's standard installation is detected automatically. On Linux install the Draw.io Desktop package and Xvfb using the server's package manager. When no DISPLAY is set and `xvfb-run` is available, the exporter wraps Desktop with it. Do not disable the Electron sandbox. Linux server execution has not yet been exercised in this repository's validation.
-
-## Diagnose
-
-The draw command reports when AI layout starts and when PNG export starts.
-Codex layout uses a temporary working directory and a JSON-only subtask with the
-pinned skills explicitly provided; no project files or source names are needed
-by the child. The default AI timeout is 600 seconds per request;
-use `--skill-timeout 900` to allow 15 minutes. A timeout reports the stage without
-printing the child command or output. There is no automatic AI bypass. For an
-explicit local-only diagnostic run use `--no-ai`; this does not invoke Codex.
-After a successful layout, `skill-layout.json` can be reused to retry PNG export
-without another model call. PNG export still has a 120-second limit per page.
-
-Run `python3 -m unittest discover -s tests -v`, `codex login status`, and `"$DRAWIO_BIN" --help` locally. Child output is suppressed to avoid persisting sensitive data; errors report only their class. SDK API failures are summarized in coverage by service/API/status, not raw exception text. A partial snapshot is still usable; coverage must be checked. Reuse a saved layout to avoid another model call. `--no-png` retains XML without requiring Desktop.
-
-Current limitations: real OCI access and user reference-image style acceptance require their respective inputs; complex and large graph layouts need further visual evaluation. Backend Sets are logical name tags. Public/private subnet containers use VCN visual grouping. The model preserves all subnet associations even though a multi-subnet LB is placed once, in its first subnet.
-
-## Synthetic architecture overview
+`overview` 예제는 두 컴파트먼트와 세 VCN으로 가상 구성을 생성합니다. API 소속으로 VCN을 그룹화하며, 근거가 없으면 미지정 컴파트먼트로 둡니다. 중첩 프레임은 실제 콘텐츠에 맞춰 배치합니다. 저장 배치는 같은 XML을 재현하며 PNG는 Desktop과 글꼴에 따라 달라질 수 있습니다. `--references`로 모델에 보내는 이미지는 민감한 정보를 제거하세요.
 
 ```sh
 python3 -m oci_lenz sample --scenario overview --output /tmp/oci-lenz-overview
@@ -206,32 +91,16 @@ python3 -m oci_lenz draw --snapshot /tmp/oci-lenz-overview/snapshot.json \
   --reuse-layout /tmp/oci-lenz-overview/skill-layout.json --output /tmp/oci-lenz-replay
 ```
 
-This independently synthetic scenario contains two compartments and three VCNs.
-The architecture canvas uses neutral region/compartment frames and orange dashed
-network boundaries, with container sizes calculated from their contents. API
-compartment membership controls VCN grouping; application service groups are not
-guessed. A VCN without compartment metadata is grouped in an unspecified alias
-compartment. Related resources from other compartments remain in their evidenced
-network location. Dense cross-container edges may still need manual refinement.
-The saved card layout reproduces XML exactly; PNG bytes may depend on Desktop and
-fonts. No customer images or identifying text are bundled or required by this example.
-Reference images passed with `--references` go to Codex, so sanitize them first;
-the customer originals supplied in chat have not been passed to a child model.
+<a name="explicit-presentation-groups"></a>
+## 명시적 서비스 그룹
 
-## Explicit presentation groups
-
-All diagrams use the architecture renderer. The former inventory/service-map
-rendering styles and their ordering-hint AI adapter have been removed. The
-`sample --scenario service-map` fixture remains as independently synthetic input
-for explicit cross-VCN presentation groups; it uses the current renderer:
+`service-map`은 가상 예제 이름이며, 구성도 엔진은 공통 아키텍처 생성기를 사용합니다. 스냅샷의 `presentation.groups` 또는 `--groups`로 이름이 있는 패널을 지정할 수 있습니다. 모델은 소속을 추론하지 않습니다. 남은 VCN은 API 컴파트먼트에 표시합니다. XML은 기술 리소스와 관계를 유지하고, 본문은 관측된 백엔드 흐름에 집중합니다. Backend Set 소속 표시의 화살표 방향이 달라도 `BackendSet.lb_id` 근거는 보존합니다.
 
 ```sh
 oci-lenz sample --scenario service-map --output /tmp/oci-lenz-explicit-groups
 oci-lenz draw --snapshot /tmp/oci-lenz-explicit-groups/snapshot.json \
   --output /tmp/oci-lenz-group-diagram
 ```
-
-Optional snapshot presentation metadata declares user-controlled service groups:
 
 ```json
 {"presentation":{"groups":[
@@ -240,33 +109,12 @@ Optional snapshot presentation metadata declares user-controlled service groups:
 ]}}
 ```
 
-Groups are presentation metadata, not OCI resources or discovered application
-semantics. The collector does not infer service membership. Without groups,
-VCNs are automatically grouped by their API compartment IDs; unmatched VCNs in a
-partial mapping also fall back to compartment groups. Explicit `--redact` outputs
-alias group names as well as resource names. Normal diagrams group by API
-compartment, VCN and subnet; services are never inferred.
+<a name="synthetic-topology-regression-matrix"></a>
+## 가상 토폴로지 회귀 검증
 
-The overview keeps editable technical cells and every relationship in XML but
-hides VNIC/NSG/route-table shapes and technical edges. `--detail-pages` requests
-additional VCN network pages. They are constructed only when requested.
-The LB-to-Backend-Set display arrow expresses ownership while the XML source and
-target retain the API evidence direction (`BackendSet.lb_id`). Backend arrows
-represent configured targets, not proven traffic. Dense detail edges can still
-share segments and may require editing. No DB or WAF resources are added from a
-picture. Unknown targets remain visible. The fixture is independently synthetic;
-no customer image is sent to the child Codex process.
+기본 실행은 모델을 호출하지 않는 진단입니다. `--ai`를 사용하면 로컬 모델과 시각 검토를 포함합니다. `matrix-report.json`에는 리소스 수, 해시, XML 재현, PNG 크기와 품질을 기록합니다. PNG는 청크·CRC·픽셀·금지 메타데이터를 검사합니다. 실패 이후에도 나머지 사례를 진행하며 실패나 검토 필요가 있으면 0이 아닌 상태로 끝납니다. `--resume`은 스냅샷과 모드가 일치하고 기존 산출물과 해시가 유효한 사례를 재사용합니다. 진단 통과와 AI 시각 검토 통과는 별도로 해석하세요.
 
-Label wrapping prefers spaces and name separators before breaking identifiers.
-LB ownership branches share a corridor when their evidenced Backend Sets sit
-below the LB, while native API edge endpoints remain unchanged. Layout prompts
-request compact containers, but new model outputs still require visual review.
-
-## Synthetic topology regression matrix
-
-`sample --scenario` also accepts long-names, dense, fanout, cross-compartment,
-unresolved and empty. These are independent synthetic inventories, with no
-inferred service groups. Run all diagnostic renders and PNG exports serially:
+- [`artifacts/ai-quality`](../artifacts/ai-quality/README.md)
 
 ```sh
 python scripts/validate_scenarios.py --output /tmp/oci-lenz-topology-matrix
@@ -277,59 +125,13 @@ python scripts/validate_scenarios.py --ai --case basic --case overview --case fa
 python scripts/validate_scenarios.py --ai --resume --case basic --case overview --case fanout --case dense --output /tmp/oci-lenz-quality
 ```
 
-The default matrix uses the deterministic diagnostic seed, not AI design.
-`--ai` explicitly invokes the configured Codex model and visual review.
-`matrix-report.json` records resource counts, validation, exact XML replay,
-PNG dimensions and visual-review status. It also saves each snapshot's
-`coverage.json`, artifact SHA-256 hashes and native label/vector counts. PNG
-checks include complete chunks/CRC, decompressed scanlines and absence of textual
-or embedded diagram metadata. Inspect PNGs separately for quality.
-The runner continues after a failed case and saves each completed result.
-Exit code 1 means at least one case failed or still needs visual review; diagnostic
-passes are explicitly `diagnostic_pass`, never AI acceptance. `--skill-timeout 900`
-sets each model-attempt timeout. Failed reports contain only error type/exit code,
-not raw model responses; rerun the individual `draw` command for local guidance.
-`--resume` revalidates replay and hashes against the same synthetic snapshot and
-AI/diagnostic mode before reuse. Changed or failed cases run again. It does not
-silently adopt a diagnostic layout as an AI-generated result.
-Long container titles contribute an alias-only `header_height` footprint so
-children cannot occupy the title area. Information-index rows wrap and grow;
-clipped/overlapping rows are rejected. Changed footprints require a new layout.
+<a name="drg-and-peering-scope"></a>
+## DRG와 Peering 조회 범위
 
-Diagnostic matrix success certifies structure, bounds and replay, not aesthetic
-quality. Dense or mixed-direction fanout may still have crowded/crossing lines
-and requires AI and human visual review. Empty snapshots display a coverage
-reminder rather than claiming that collection succeeded with zero resources.
+선택 범위의 DRG, DRG Attachment, LPG와 RPC를 수집합니다. `ListDrgAttachments`에는 모든 Attachment 유형을 요청하고 `network_details.id/type`을 우선 사용합니다. `peer_id` 관계는 API 근거로 보존합니다. `PEERED`지만 피어 ID가 없으면 미확인으로 표시합니다. 모든 외부 조회는 선택 범위에 따릅니다. 알려진 네트워크 유형은 VCN, RPC, IPSec 터널, Virtual Circuit이며 그 외 참조는 지원 범위를 구분해 기록합니다. DRG 경로 정책과 실제 트래픽 도달성은 검증 범위 밖입니다. Attachment를 노출하지 않고 관측된 DRG와 대상 연결을 그리되 정확한 API 근거를 XML에 보존합니다.
 
-Plans generated before container header footprint metadata was introduced must
-be regenerated. Reuse never silently changes an incompatible saved placement.
-
-Saved real-AI synthetic examples and their inspection notes are in
-[`artifacts/ai-quality`](../artifacts/ai-quality/README.md). `accepted` records a
-model's judgment of that particular preview, not a guarantee for every inventory.
-
-## DRG and peering scope
-
-Collection includes scoped DRGs, DRG Attachments, Local Peering Gateways (LPG) and
-Remote Peering Connections (RPC). `ListDrgAttachments` explicitly requests ALL
-attachment types; the SDK default is VCN-only. `network_details.id/type` take
-priority over deprecated VCN attachment fields. Permission failures and successful
-empty lists remain distinct coverage records. Shared SDK pagination/retry applies.
-
-The graph preserves attachment → DRG/network and peer_id relationships with API
-field evidence. It does not infer a direct VCN-to-VCN relationship or traffic
-reachability. Only resources returned for selected compartments are resolved;
-remote regions/tenancies/compartments are never fetched automatically. An API
-reports PEERED but omits the peer ID → the peer remains explicitly unknown.
-Other attachment network types (beyond VCN/RPC/IPSec-tunnel/VirtualCircuit) are retained as references and recorded as
-unsupported endpoints; DRG route-policy evaluation is not implemented. DB catalog/PDB/Data Guard and Kubernetes workloads remain follow-up scope. IAM policies are never changed.
-
-DRG and RPC use official native toolkit icons; LPG uses the native official architecture routing symbol with its name below the icon.
-Attachment names/cards/frames are omitted from all diagram pages. Direct DRG
-links retain exact Attachment API-field provenance in native edge metadata and
-the original snapshot. Peering state and peer region stay in the information
-appendix. Source collection/coverage are unchanged. Older snapshots without
-network data still render without invented connections.
+- [Oracle SDK](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/core/client/oci.core.VirtualNetworkClient.html)
+- [Core IAM reference](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/corepolicyreference.htm)
 
 ```sh
 oci-lenz sample --scenario network-peering --output /tmp/oci-lenz-network-sample
@@ -338,39 +140,17 @@ oci-lenz draw --snapshot /tmp/oci-lenz-network-sample/snapshot.json --output /tm
 oci-lenz draw --snapshot /tmp/oci-lenz-network-sample/snapshot.json --output /tmp/oci-lenz-network-diagnostic --no-ai
 ```
 
-This independently synthetic case includes cross-compartment attachments, two
-known LPG endpoints and an unresolved remote RPC. For semantics/permissions see
-[Oracle SDK](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/core/client/oci.core.VirtualNetworkClient.html)
-and [Core IAM reference](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/corepolicyreference.htm).
-
 ## Oracle Base Database Service
 
-The collector supports VM./BM. Base DB shapes through scoped ListDbSystems and
-per-system ListDbNodes using the shared pagination/retry/coverage wrapper.
-VM.BaseDB.x86 and older VM shapes are accepted. Legacy Exadata.* systems use a
-distinct exadata_db_system kind; unknown shapes are recorded unsupported. No DB Home, logical database/PDB, Data Guard or database
-connection is queried. Additional database infrastructure platforms are described
-in the expanded DB service section below.
+지정 범위의 `ListDbSystems`와 시스템별 `ListDbNodes`로 Base DB 인프라를 수집합니다. VM·BM Base DB를 지원하며 사용자 DB·PDB 카탈로그와 Data Guard는 범위 밖입니다. Exadata는 별도 유형으로 처리합니다. 본문에는 시스템 아이콘과 실제 이름, 관측된 클라이언트 Node IP를 표시합니다. 백업 네트워크와 Node의 VNIC 관계는 스냅샷·정보 부록에 보관합니다. 관측하지 못한 주소는 비워 둡니다. Backend Set이 Node를 참조하는 경우 화면상 연결점을 시스템에 둘 수 있으며 XML에는 원래 대상과 근거가 남습니다.
 
-Default architecture: ONE official DB System icon, the actual System Display Name,
-and observed client Node IPs. Two-node systems show both addresses. Node hostname
-cards and backup addresses are not shown on the overview. If network reads fail,
-no IP is fabricated. Client/backup VNIC and NSG/subnet relations stay in the minimal
-snapshot, native XML, appendix and optional --detail-pages output. A backend to
-an observed Node may visually connect to its owning System; its physical target
-ID and API relation are retained and validated in XML. This is aggregation, not
-an inferred application flow or traffic reachability result.
+- [Oracle Base DB shapes](https://docs.oracle.com/en/cloud/paas/base-database/guide/dbs-about.html)
+- [IAM requirements](https://docs.oracle.com/en/cloud/paas/base-database/guide/policy-details.html)
 
 ```sh
 oci-lenz sample --scenario base-database --output /tmp/oci-lenz-base-db
 oci-lenz draw --snapshot /tmp/oci-lenz-base-db/snapshot.json --output /tmp/oci-lenz-base-db-diagram
 ```
-
-The independent synthetic example has one two-node System, distinct client/backup
-networks and an explicit LB backend to a DB Node. `--no-ai` remains available for
-diagnostic rendering. [Oracle Base DB shapes](https://docs.oracle.com/en/cloud/paas/base-database/guide/dbs-about.html)
-and [IAM requirements](https://docs.oracle.com/en/cloud/paas/base-database/guide/policy-details.html)
-are separate from any deployment/IAM changes; this app performs neither.
 
 ### IPSec VPN
 
@@ -388,7 +168,7 @@ oci-lenz draw --snapshot "$HOME/oci-lenz-validation/ipsec-vpn/snapshot.json" --o
 
 ### DRG 직접 연결과 배치
 
-Attachment 상자·이름·경계는 본문, 정보 페이지, VCN 상세 페이지에서 모두
+Attachment 상자·이름·경계는 본문과 정보 페이지에서
 표시하지 않습니다. 기존 스냅샷을 그대로 사용할 수 있으며, 수집기와 원본 API
 관계는 유지합니다. 하나의 Attachment에서 확인된 DRG와 네트워크 끝점을 직접
 연결하고, 연결선 메타데이터에 그 Attachment ID와 API 필드를 보존합니다.
@@ -516,7 +296,7 @@ Subnet 크기에 맞춰 늘리지 않도록 한다. 필요한 DRG 연결 공간�
 
 기본 구성도는 실제 Display Name과 관측 IP를 표시한다. DB Node는 소속 System/VM
 Cluster로 모아 client IP를 표시하고 개별 Node/VNIC는 XML·정보 페이지와 선택한
-상세 페이지에 보존한다. Backup 주소·포트·버전·상태는 정보 페이지에 둔다.
+정보 페이지에 보존한다. Backup 주소·포트·버전·상태는 정보 페이지에 둔다.
 클러스터의 SCAN 조회가 실패하면 주소를 만들지 않는다. 공개 Autonomous DB의
 DNS/접속 문자열로 IP나 Subnet을 만들지 않는다. Dedicated DB가 Subnet을 제공하지
 않으면 부모 클러스터의 Subnet을 DB 자체의 소속으로 복사하지 않는다.
@@ -558,7 +338,6 @@ DB 관계선은 공통 교차 회피와 접속 면 선택을 사용한다. 기�
 현재 규칙으로 재생성한다. 복잡한 배치에서 모든 교차 제거를 보장하지 않으며
 남은 문제는 `validation.json`의 품질 경고로 확인한다.
 
-
 ## Network Load Balancer (NLB)
 
 `collect`는 기존 LB와 별도로 Network Load Balancer, Listener, Backend Set 및
@@ -580,7 +359,6 @@ oci-lenz draw --snapshot /tmp/oci-lenz-nlb/snapshot.json --output /tmp/oci-lenz-
 python scripts/validate_scenarios.py --ai --case network-load-balancer --output /tmp/oci-lenz-nlb-validation
 ```
 
-
 ## Regional Web Application Firewall (WAF)
 
 `collect`는 선택 컴파트먼트의 Regional WAF 연결을 수집한다. 구성도에서는 WAF를
@@ -600,13 +378,19 @@ oci-lenz draw --snapshot /tmp/oci-lenz-waf/snapshot.json --output /tmp/oci-lenz-
 python scripts/validate_scenarios.py --ai --case regional-waf --output /tmp/oci-lenz-waf-validation
 ```
 
-
 ## Edge WAF (WAAS)
 
 `collect`는 지정한 리전 API와 컴파트먼트에서 Edge 정책 목록과 해당 정책의 상세를
 조회한다. Edge WAF는 전역 서비스이며, 그림의 리전 프레임은 조회 범위를 나타낼 뿐
 물리 배치 리전을 뜻하지 않는다. Edge WAF에는 VCN·Subnet 소속을 만들지 않는다.
 Regional WAF와 구분한 리소스로 실제 정책 이름과 Oracle 공식 WAF 아이콘을 표시한다.
+
+목록에서 `DELETED`로 확인되면 상세 조회를 생략한다. 상세 조회가 `DELETED`를
+반환한 경우도 스냅샷에서 제외한다. `coverage.json`의 `list_waas_policies` 성공
+기록은 원래 API 반환 건수 `count`와 해당 조회 범위의 제외 건수
+`excluded_deleted_count`를 함께 제공한다. `DELETING`을 포함한 기타 상태의
+처리는 기존과 같다. 저장된 스냅샷으로 새 구성도를 생성할 때도 삭제 완료 정책과
+Origin 연결을 생략한다. 삭제된 정책이 포함된 이전 배치 파일은 새로 생성해야 한다.
 
 기본 `waf_config.origin`과 선택된 `origin_groups`의 Origin만 연결한다. 사용되지 않은
 Origin은 그리지 않는다. Origin의 IP가 수집된 공개 LB/NLB 또는 Compute IP와 유일하게
@@ -707,6 +491,7 @@ Subnet 정보가 없으므로 주소를 만들어 표시하거나 DNS 조회를 
 Draw.io/PNG와 재생성을 검증한다. 운영용 collect/draw 명령은 기존과 동일하다.
 
 ## Object Storage / Container Registry / DevOps
+
 기존 `oci-lenz collect` 명령에 자동 포함된다. Object Storage 버킷, OCIR 저장소,
 DevOps 프로젝트·코드 저장소·빌드/배포 파이프라인·배포 환경을 수집한다. 실제
 컴파트먼트 안·VCN 밖에 공식 아이콘과 이름으로 표시한다. 이 메타데이터에 IP는
@@ -723,6 +508,7 @@ GetNamespace 실패 시 ListBuckets는 `skipped`로 기록한다. 실제 조회 
 동일 경로로 재현한다. AI 배치/검토를 함께 검증하려면 `--ai`를 추가한다.
 
 ## OCI GoldenGate (OCIGG)
+
 기존 collect 명령으로 GoldenGate 배포도 수집한다. ListDeployments와 GetDeployment의
 최소 메타데이터만 저장하고 공식 아이콘 아래 실제 이름과 관측된 Private/Public IP를
 표시한다. 도형의 Subnet 소속은 고객 VCN Private Endpoint의 subnet_id 기준이다.
@@ -740,8 +526,8 @@ python scripts/validate_scenarios.py --ai --case goldengate --output /tmp/oci-le
 기존 스냅샷에는 자동으로 리소스가 추가되지 않으므로 실제 OCIGG 반영에는 collect를
 다시 수행한다. 구성도 재배치만 하려는 경우에는 기존 snapshot을 그대로 사용할 수 있다.
 
-
 ## File Storage · API Gateway · OCI Functions
+
 기존 `collect` 명령으로 세 서비스도 함께 수집한다. 리전·컴파트먼트·로컬 프로필
 지정 방식은 같다. API별 추가 권한은 [IAM](IAM.md#file-storage--api-gateway--oci-functions)을
 참고한다. IAM 정책은 앱에서 변경하지 않는다. 기존 snapshot에는 새 서비스가
@@ -783,8 +569,8 @@ oci-lenz sample --scenario application-services --output /tmp/oci-lenz-app-snaps
 oci-lenz draw --snapshot /tmp/oci-lenz-app-snapshot/snapshot.json --output /tmp/oci-lenz-app-diagram
 ```
 
-
 ## LB와 NLB의 백엔드 연결
+
 LB와 NLB 모두 Backend Set의 등록 IP를 수집된 VNIC/Private IP와 같은 규칙으로
 대조한다. 동일 VCN에서 유일하게 일치하는 VM 또는 지원 엔드포인트로 화살표를
 연결한다. NLB의 정확한 target_id가 이미 수집된 Instance/PrivateIp와 일치하면
@@ -808,8 +594,8 @@ Instance metadata/userdata는 저장하지 않는다. 연결은 실제 트래픽
 python scripts/validate_scenarios.py --ai --case nlb-backends --output /tmp/oci-lenz-nlb-backends
 ```
 
-
 ## 화살표 가독성과 공간 사용
+
 새 구성도에는 서비스 공통 화살표 규칙 v2를 적용한다. 연결된 항목/분기 행 사이
 72px, 네트워크 통로 96px를 권장하고 같은 출발점의 분기는 행 버스 또는 측면
 버스로 정리한다. 서로 다른 출발점의 화살촉을 분리하며 아이콘/라벨 근처에는
@@ -842,6 +628,7 @@ python scripts/validate_scenarios.py --ai --case nlb-backends --output /tmp/oci-
 기존 파일을 수정하지는 않으며 다시 draw하면 새 안내가 포함된다.
 
 ## OKE 네트워크 표시
+
 선택 컴파트먼트의 ListClusters/GetCluster와 클러스터별 ListNodePools/GetNodePool로
 네트워크 필드만 수집한다. 공식 Container Engine for Kubernetes 아이콘(74번)을
 사용하며 Endpoint Subnet에서 클러스터명, OKE API Endpoint, 관측 IP를 표시한다.
@@ -863,6 +650,7 @@ LB/NLB와 게이트웨이 연결은 기존 실제 백엔드/Route Rule 근거만
 Kubeconfig·Kubernetes API·SSH·태그/노드 메타데이터·OIDC 정보는 수집하지 않는다.
 
 ## 조회 범위 밖 Remote Peering 리전 표시
+
 로컬 RPC 응답의 `peer_region_name`이 현재 리전과 다르고 유효한 리전 이름이면,
 범위 밖 피어 참조를 별도 `OCI Region / ap-tokyo-1` 같은 박스 안의
 `Remote Peering 연결 대상`으로 표시한다. 외부 박스는 조회 리전 박스와 같은
@@ -882,6 +670,7 @@ LPG 등 일반 미조회 대상은 범위 밖으로 추론하지 않는다. 원�
 공식 필드 근거: [RemotePeeringConnection](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/core/models/oci.core.models.RemotePeeringConnection.html).
 
 ## LPG 아이콘과 연결선 접점
+
 LPG는 Oracle 공식 Local VCN Peering 그림의 청록색 원형 라우팅 심볼을 사용하며
 이름은 아이콘의 native 라벨로 표시한다. 라이브러리 entry 30의 벡터를 사용하지만
 리소스는 LPG 그대로이며 실제 VCN 소속과 API 관계를 유지한다.
@@ -898,6 +687,7 @@ LPG 간 peer_id 연결에는 별도 텍스트 상자가 아닌 native edge label
 LPG 쌍의 양방향 API 참조에는 한 문구만 표시한다. 리소스·관계는 삭제하지 않는다.
 
 ## VCN 경계의 게이트웨이 표시
+
 IGW·NAT Gateway·Service Gateway는 내부 서버처럼 보이지 않도록 VCN 오른쪽
 테두리에 아이콘 중심을 맞춰 세로로 모은다. 군집은 오른쪽 아래에 가깝게 두고
 이름은 아이콘 아래에 유지한다. 아이콘·라벨 뒤의 테두리는 배경으로 가린다.
@@ -909,7 +699,6 @@ IGW·NAT Gateway·Service Gateway는 내부 서버처럼 보이지 않도록 VCN
 확인되지 않은 VCN에 임의로 붙이지 않는다. 모든 페이지에 같은 규칙을 사용한다.
 이전 내부 배치는 구조 규칙이 달라 `--reuse-layout` 없이 새 배치를 생성해야 하며,
 새 배치로 생성한 이후에는 같은 snapshot/layout으로 재실행할 수 있다.
-
 
 ## 여러 리전과 컴파트먼트를 함께 수집
 
@@ -928,7 +717,7 @@ API 페이지네이션·읽기 전용 권한·재시도와 최소 저장 필드�
 호출량은 선택한 조합 수에 따라 늘어난다. `coverage.json`은 리전·컴파트먼트·API별
 성공 0건과 실패/권한 부족을 구분한다.
 
-여러 리전의 결과는 하나의 `snapshot.json`과 `architecture.drawio`/`architecture.png`로
+여러 리전의 결과는 하나의 `snapshot.json`과 테넌시명·날짜가 붙은 Draw.io/PNG 쌍으로
 출력된다. 각 리전은 별도 프레임이며, 전역 컴파트먼트가 각 리전 안에서 반복 표시돼도
 새 컴파트먼트가 만들어지거나 인벤토리를 복제한 것이 아니다. 동일 OCID는 하나의
 리소스로 유지한다. 두 리전이 동일한 전역 Edge WAF 정책을 반환하면 조회 리전을

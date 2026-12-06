@@ -1,0 +1,24 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "83-bilingual-documentation",
+  "steps": [
+    {
+      "step": 0,
+      "name": "publish-parallel-korean-and-english-documentation",
+      "status": "pending",
+      "ac": [
+        [
+          "git",
+          "diff",
+          "--check"
+        ],
+        [
+          "python3",
+          "scripts/execute.py",
+          "0-harness-check",
+          "--check"
+        ]
+      ]
+    }
+  ]
+}

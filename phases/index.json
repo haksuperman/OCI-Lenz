@@ -319,6 +319,22 @@
     {
       "dir": "79-multi-region-scope",
       "status": "pending"
+    },
+    {
+      "dir": "80-exclude-deleted-edge-waf",
+      "status": "pending"
+    },
+    {
+      "dir": "81-readme-fresh-install",
+      "status": "pending"
+    },
+    {
+      "dir": "82-architecture-output-names",
+      "status": "pending"
+    },
+    {
+      "dir": "83-bilingual-documentation",
+      "status": "pending"
     }
   ]
 }

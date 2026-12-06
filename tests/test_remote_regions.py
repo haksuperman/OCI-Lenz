@@ -53,8 +53,8 @@ class RemoteRegionTests(unittest.TestCase):
         self.assertEqual(render(s,p),xml);self.assertNotIn('synthetic-foreign-rpc',json.dumps(scene['request']))
         with self.assertRaises(ValueError):validate(E.tostring(E.fromstring(xml),encoding='unicode').replace('parent="'+frame.get('id')+'"','parent="layout-region"'),s)
 
-    def test_optional_detail_pages_and_no_evidence_keep_existing_layout_signature(self):
-        s=prepare_display(self.snapshot());validate(render(s,detail_pages=True),s)
+    def test_overview_and_no_evidence_keep_existing_layout_signature(self):
+        s=prepare_display(self.snapshot());validate(render(s),s)
         s=self.snapshot();s['resources'][-1]['peer_region_name']=None
         a=make_scene(prepare_display(s),view='overview');s['resources'][-1].pop('peer_region_name')
         b=make_scene(prepare_display(s),view='overview');self.assertEqual(a['signature'],b['signature'])

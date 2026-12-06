@@ -10,7 +10,7 @@ class VpnPresentationTests(unittest.TestCase):
     def snapshot(self):return prepare_display(sample('ipsec-vpn'))
 
     def test_one_native_inline_label_per_vpn_cpe_relation_on_each_page(self):
-        s=self.snapshot();before=copy.deepcopy(s);xml=render(s,detail_pages=True);validate(xml,s)
+        s=self.snapshot();before=copy.deepcopy(s);xml=render(s);validate(xml,s)
         self.assertEqual(s,before)
         for root in E.fromstring(xml).findall('diagram/mxGraphModel/root'):
             edges=[c for c in root if c.get('edge')=='1' and c.get('visible')!='0' and c.get('ociRelationKind')=='cpe_id']
@@ -80,7 +80,7 @@ class VpnPresentationTests(unittest.TestCase):
 
     def test_official_vpn_header_symbol_does_not_add_inventory_or_connector(self):
         from oci_lenz.diagram_model import diagram_graph
-        s=self.snapshot();xml=render(s,detail_pages=True);validate(xml,s);nodes,edges=diagram_graph(s)
+        s=self.snapshot();xml=render(s);validate(xml,s);nodes,edges=diagram_graph(s)
         for root in E.fromstring(xml).findall('diagram/mxGraphModel/root'):
             cells={c.get('id'):c for c in root}
             for r in s['resources']:

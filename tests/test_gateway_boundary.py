@@ -45,8 +45,8 @@ class GatewayBoundaryTests(unittest.TestCase):
         c=root.find("mxCell[@id='compute']");c.set('ociGatewayBoundary','right');c.find('mxGeometry').set('x','9999')
         with self.assertRaises(ValueError):validate(E.tostring(doc,encoding='unicode'),s)
 
-    def test_multiple_vcns_and_detail_pages_keep_all_gateway_overflow_inside_scope(self):
-        s=prepare_display(sample('overview'));xml=render(s,detail_pages=True);validate(xml,s)
+    def test_multiple_vcns_keep_all_gateway_overflow_inside_scope(self):
+        s=prepare_display(sample('overview'));xml=render(s);validate(xml,s)
         self.assertEqual(len(E.fromstring(xml).findall("diagram[@id='region']//mxCell[@ociGatewayBoundary='right']")),9)
 
     def test_group_must_stay_near_bottom_and_native_marker_cannot_allow_nan(self):

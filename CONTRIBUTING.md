@@ -1,5 +1,7 @@
 # 개발 참여
 
+**한국어** · [English](CONTRIBUTING.en.md)
+
 프로젝트 규칙은 [AGENTS.md](AGENTS.md), 요구사항은 [PRD](docs/PRD.md)를 기준으로 합니다.
 사용자용 설치·실행 안내는 README에, 개발 도구와 작업 절차는 이 문서와 docs에 기록합니다.
 개발 진행 상황은 phases의 상태와 작업 기록으로 관리합니다.
@@ -9,12 +11,14 @@
 현재 개발 하네스는 Python 3.10+ 표준 라이브러리를 사용합니다.
 
 ```sh
-git clone <GITHUB_REPOSITORY_URL> OCI-Lenz
+git clone https://github.com/haksuperman/OCI-Lenz.git
 cd OCI-Lenz
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m unittest discover -s tests -v
-python3 scripts/execute.py 0-harness-check --check
+python -m pip install -e .
+
+python -m unittest discover -s tests -v
+python scripts/execute.py 0-harness-check --check
 ```
 
 테스트와 phase 구조 검사는 Codex 인증이나 OCI 접근 없이 실행할 수 있습니다.
@@ -28,7 +32,7 @@ python3 scripts/execute.py 0-harness-check --check
 python3 scripts/execute.py 0-harness-check --timeout 1800
 ```
 
-이 명령은 실제 Codex를 호출합니다. 자동 커밋·푸시는 수행하지 않습니다.
+이 명령은 실제 Codex를 호출합니다. 브랜치, 커밋과 푸시는 별도 작업입니다.
 단계 정의, AC 검증, 재시도와 복구는 [HARNESS.md](docs/HARNESS.md)를 참고하세요.
 개발에 사용하는 기반 하네스 출처와 변경 사항은 [UPSTREAM.md](docs/UPSTREAM.md)에 기록합니다.
 
@@ -38,6 +42,7 @@ python3 scripts/execute.py 0-harness-check --timeout 1800
 - 개발 상태표와 작업 순서는 README에 누적하지 않고 phases와 개발 기록에서 관리합니다.
 - README의 출시 전 안내는 설치·실행 절차가 검증되면 삭제하고 실제 명령으로 교체합니다.
 - 구현 전 기능과 예시를 이미 제공되는 기능으로 표현하지 않습니다.
+- 동작이 바뀌면 한국어판과 영어판을 함께 갱신하고 명령, 파일명, API 식별자를 맞춥니다.
 - OCI 인증과 고객사 실데이터를 테스트·문서·커밋에 포함하지 않습니다.
 
 ## GitHub 공개 전 필수 검사

@@ -38,6 +38,31 @@ class EdgeCollectorTests(unittest.TestCase):
         self.assertTrue(any(e['source']=='edge' and e['target']=='lb' and 'origins' in e['evidence'] for e in edges))
         self.assertEqual(sum(r['kind']=='edge_origin' for r in nodes.values()),1)
 
+    def test_deleted_list_entry_skips_detail_and_records_only_the_exclusion_count(self):
+        responses=self.responses()
+        responses['waas_list_waas_policies'].append(oci.waas.models.WaasPolicySummary(
+            id='retired-edge',display_name='Synthetic Retired Edge WAF',lifecycle_state='DELETED'))
+        requests=[]
+        snapshot,_=fixtures.CollectorTests().run_collect(extra=responses,request_log=requests)
+        self.assertEqual([r['id'] for r in snapshot['resources'] if r['kind']=='edge_waf'],['edge'])
+        self.assertEqual([kwargs['waas_policy_id'] for name,_,kwargs in requests if name=='waas_get_waas_policy'],['edge'])
+        listing=next(c for c in snapshot['coverage'] if c.get('api')=='list_waas_policies')
+        self.assertEqual((listing['status'],listing['count'],listing['excluded_deleted_count']),('ok',2,1))
+        self.assertNotIn('retired-edge',json.dumps(snapshot))
+
+    def test_policy_deleted_during_collection_is_excluded_after_detail(self):
+        responses=self.responses()
+        responses['waas_list_waas_policies'][0].id='retired-on-detail'
+        responses['waas_list_waas_policies'][0].lifecycle_state='ACTIVE'
+        responses['waas_get_waas_policy'].id='retired-on-detail'
+        responses['waas_get_waas_policy'].lifecycle_state='DELETED'
+        snapshot,_=fixtures.CollectorTests().run_collect(extra=responses)
+        self.assertFalse(any(r['kind']=='edge_waf' for r in snapshot['resources']))
+        listing=next(c for c in snapshot['coverage'] if c.get('api')=='list_waas_policies')
+        self.assertEqual((listing['count'],listing['excluded_deleted_count']),(1,1))
+        self.assertEqual(next(c['status'] for c in snapshot['coverage'] if c.get('api')=='get_waas_policy'),'ok')
+        self.assertFalse(any('request_scope' in c for c in snapshot['coverage'] if c.get('api')=='get_waas_policy'))
+
     def test_denied_detail_keeps_policy_and_unknown_origin_not_empty_success(self):
         s,_=fixtures.CollectorTests().run_collect(extra=self.responses(),fail='waas_get_waas_policy')
         nodes,edges=graph(s);self.assertIn('edge',nodes)
@@ -50,7 +75,8 @@ class EdgeCollectorTests(unittest.TestCase):
             s,_=fixtures.CollectorTests().run_collect(fail=fail)
             c=next(c for c in s['coverage'] if c.get('service')=='waas')
             self.assertEqual(c['status'],status)
-            if not fail:self.assertEqual(c['count'],0)
+            if not fail:self.assertEqual((c['count'],c['excluded_deleted_count']),(0,0))
+            else:self.assertNotIn('excluded_deleted_count',c)
         r=self.responses();r['waas_get_waas_policy']=oci.waas.models.WaasPolicy(id='edge',origins={'unused':oci.waas.models.Origin(uri='192.0.2.20')})
         s,_=fixtures.CollectorTests().run_collect(extra=r)
         self.assertEqual(graph(s)[0]['edge']['origin_status'],'not_configured')
@@ -85,7 +111,7 @@ class EdgeCollectorTests(unittest.TestCase):
             return (oci.pagination.list_call_get_all_results(fn,**kwargs) if api.startswith('list_') else fn(**kwargs)).data
         s={'resources':[]}
         def add(obj,kind,**fields):s['resources'].append(dict(id=obj.id,kind=kind,**fields))
-        collect_edge_waf(call,add,s,'synthetic-compartment')
+        collect_edge_waf(call,add,'synthetic-compartment')
         self.assertEqual(pages,[None,'second']);self.assertEqual(gets,['edge-1','edge-2'])
 
 
@@ -99,6 +125,28 @@ class EdgeGraphTests(unittest.TestCase):
         nodes,edges=graph(s)
         e=next(e for e in edges if e['source']=='edge')
         return nodes,e
+
+    def test_legacy_deleted_policy_and_origins_are_absent_from_all_pages(self):
+        snapshot=self.snapshot('retired-origin.example.invalid')
+        retained=copy.deepcopy(snapshot['resources'][-1])
+        retained.update(id='deleting-edge',name='Synthetic Deleting Policy',lifecycle_state='DELETING')
+        retained['origins'][0]['host']='192.0.2.20'
+        snapshot['resources'].append(retained)
+        snapshot['relationships']=graph(snapshot)[1]
+        snapshot['resources'][-2]['lifecycle_state']='DELETED'
+        original=copy.deepcopy(snapshot)
+        for data in (snapshot,prepare_display(snapshot),prepare_display(snapshot,redact=True)):
+            with self.subTest(redacted=data.get('presentation',{}).get('redacted')):
+                xml=render(data)
+                self.assertTrue(validate(xml,data))
+                doc=E.fromstring(xml)
+                cells=list(doc.iter('mxCell'))
+                self.assertFalse(any(c.get('id')=='edge' or c.get('source')=='edge' for c in cells))
+                self.assertFalse(any((c.get('id') or '').startswith('edge/origin/') for c in cells))
+                self.assertNotIn('Synthetic Edge WAF',xml)
+                self.assertNotIn('retired-origin.example.invalid',xml)
+                self.assertTrue(any(c.get('source')=='deleting-edge' for c in cells))
+        self.assertEqual(snapshot,original)
 
     def test_unique_public_lb_server_and_ambiguity(self):
         s=self.snapshot();self.assertEqual(self.target(s)[1]['target'],'lb')

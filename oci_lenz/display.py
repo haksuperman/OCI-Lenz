@@ -1,7 +1,7 @@
 """Local operational labels; optional redaction is for sharing only."""
 import copy
 import textwrap
-from .model import graph
+from .model import current_resources, graph
 
 
 def scope_title(snapshot):
@@ -27,6 +27,7 @@ def network_label(resource,prefix):
 
 def prepare_display(snapshot,redact=False):
     result=copy.deepcopy(snapshot)
+    result['resources'] = current_resources(result)
     from .oke import annotate_networks
     annotate_networks(result['resources'])
     result.setdefault('presentation',{})['redacted']=redact

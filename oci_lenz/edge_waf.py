@@ -5,6 +5,9 @@ import re
 from urllib.parse import urlsplit
 
 
+DELETED_STATE = 'DELETED'
+
+
 def literal_ip(value):
     try:
         if not isinstance(value,str) or '%' in value:return None
@@ -30,9 +33,19 @@ def origin_host(value):
     except (ValueError,UnicodeError):return None
 
 
-def collect_edge_waf(call,add,snapshot,compartment):
-    for summary in sorted(call('waas','list_waas_policies',compartment_id=compartment) or [],key=lambda p:p.id):
+def collect_edge_waf(call,add,compartment):
+    excluded_deleted = 0
+    policies = call('waas','list_waas_policies',compartment_id=compartment) or []
+    for summary in sorted(policies,key=lambda p:p.id):
+        summary_state = getattr(summary,'lifecycle_state',None)
+        if summary_state == DELETED_STATE:
+            excluded_deleted += 1
+            continue
         detail=call('waas','get_waas_policy',waas_policy_id=summary.id)
+        state = getattr(detail,'lifecycle_state',None) or summary_state
+        if state == DELETED_STATE:
+            excluded_deleted += 1
+            continue
         selected={};origins=[]
         config=getattr(detail,'waf_config',None)
         primary=getattr(config,'origin',None)
@@ -55,7 +68,8 @@ def collect_edge_waf(call,add,snapshot,compartment):
                 'selected_by':sorted(evidence)})
         add(summary,'edge_waf',origins=origins,
             origin_status='unavailable' if detail is None else ('ok' if selected else 'not_configured'),
-            lifecycle_state=getattr(detail or summary,'lifecycle_state',None))
+            lifecycle_state=state)
+    return excluded_deleted
 
 
 def origin_targets(resource,resources,redacted=False):

@@ -35,7 +35,7 @@ Never fix region dimensions or panel count to a picture. VCNs may use parallel c
 public LB subnets sit above private backend subnets. Place backend server pairs
 side by side. Keep icon-to-label spacing short and avoid oversized empty cards.
 The summary hides VNIC/NSG/route-table shapes and technical links; keep their
-editable cells and full detail pages. This is visual aggregation, not discovery.
+editable cells and the information index. This is visual aggregation, not discovery.
 Use only snapshot.presentation.groups for service membership; when absent, group
 by API compartment ID without inventing services. Let card rows/columns and
 container dimensions grow with counts; keep backends of the same set adjacent.
@@ -51,8 +51,7 @@ renderer; inventory/service-map rendering modes are retired. Backend evidence di
 stays in XML even where its display arrow expresses LB ownership.
 
 The default is one whole-environment architecture canvas. VCNs/subnets remain
-boundaries in it. VCN detail pages require --detail-pages; do not create them by
-default. Exclude technical VNIC/NSG/route cards from overview geometry so hidden
+boundaries in it. Exclude technical VNIC/NSG/route cards from overview geometry so hidden
 cards do not leave empty lanes; retain their cells/evidence and information index.
 Prioritize observed primary/private and public addresses on operational cards.
 Distinguish listener protocol/ports from backend ports. Never infer unrecorded
@@ -94,7 +93,7 @@ IPSec members RIGHT and RPC/peer endpoints ABOVE with branch_gap clearance.
 LPG pairs face across their existing VCN boundaries. Keep parallel VPN tunnels
 near their supplied connection and CPE. These are API relationships, not inferred
 service membership. Never draw Attachment cards/names/badges/frames, even on
-information or detail pages. Direct DRG links retain verified Attachment field
+the information index. Direct DRG links retain verified Attachment field
 provenance locally; never invent VCN-to-VCN transit or actual packet paths.
 
 IPSec connection boxes are actual API-owned containers, not inferred service

@@ -43,12 +43,12 @@ class NoSQLTests(unittest.TestCase):
         s=self.collect();before=copy.deepcopy(s);d=prepare_display(s);scene=make_scene(d,view='overview')
         item=scene['items'][scene['aliases']['nosql']]
         self.assertEqual(scene['items'][item['parent']]['kind'],'compartment')
-        xml=render(d,detail_pages=True);validate(xml,d)
+        xml=render(d);validate(xml,d)
         cells={c.get('id'):c for c in E.fromstring(xml).find('diagram/mxGraphModel/root')}
         self.assertEqual(cells['nosql'].get('parent'),cells['v'].get('parent'))
         self.assertNotIn('layout-osn',cells)
         self.assertIn('nosql-icon',cells);self.assertIn('Synthetic NoSQL Table',cells['nosql'].get('value'))
-        self.assertEqual(render(d,detail_pages=True),xml);self.assertEqual(s,before)
+        self.assertEqual(render(d),xml);self.assertEqual(s,before)
         self.assertEqual(ICONS['oci_cache'],46);self.assertEqual(ICONS['nosql_table'],46)
 
     def test_nosql_only_compartment_is_rendered_without_vcn(self):

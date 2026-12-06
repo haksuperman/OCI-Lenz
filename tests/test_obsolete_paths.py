@@ -29,7 +29,7 @@ class ObsoletePathTests(unittest.TestCase):
             self.assertIn('without --reuse-layout',errors.getvalue())
             self.assertNotIn('PRIVATE-LAYOUT-SENTINEL',errors.getvalue())
             model.assert_not_called()
-            self.assertFalse((root/'out/architecture.drawio').exists())
+            self.assertFalse(any((root/'out').glob('*.drawio')))
 
     def test_scene_has_no_unused_precomputed_boxes(self):
         scene=make_scene(prepare_display(sample()),view='overview')

@@ -1,5 +1,7 @@
 # 다른 사용자의 설치와 첫 실행
 
+**한국어** · [English](en/ONBOARDING.md)
+
 Python 3.10 이상과 Git이 필요합니다. PNG 생성에는 Draw.io Desktop이 필요합니다.
 AI 배치는 본인의 Codex CLI 로그인 또는 OpenAI API 연결을 사용합니다.
 가상 데이터의 로컬 진단에는 OCI 프로필과 AI 인증이 필요하지 않습니다.
@@ -32,8 +34,7 @@ oci-lenz draw --snapshot "$HOME/oci-lenz-work/sample/snapshot.json" \
   --output "$HOME/oci-lenz-work/diagnostic" --no-ai
 ```
 
-이 명령은 가상 데이터로 편집 가능한 `architecture.drawio`, `architecture.png`,
-`information-index.png` 등을 만듭니다. `--no-ai`는 설치 진단용 배치이며
+이 명령은 가상 데이터로 `<테넌시명>_architecture_<YYYYMMDD>.drawio`와 같은 이름의 PNG, `information-index.png`를 만듭니다. 날짜는 실행한 PC의 현지 날짜입니다. `--no-ai`는 설치 진단용 배치이며
 일반적인 AI 생성 결과의 품질을 뜻하지 않습니다. Draw.io가 없는 장비에서는
 `--no-png`를 추가해 XML 생성만 확인할 수 있습니다.
 

@@ -2,6 +2,7 @@
 
 def collect(profile,region,compartment,config_file=None):
     import oci
+    from .edge_waf import DELETED_STATE, collect_edge_waf
     if any(c in compartment for c in ("'", '\n', '\r')): raise ValueError('invalid compartment')
     cfg=oci.config.from_file(config_file or oci.config.DEFAULT_LOCATION,profile);cfg['region']=region
     retry=oci.retry.RetryStrategyBuilder(max_attempts_check=True,max_attempts=3,total_elapsed_time_check=True,total_elapsed_time_seconds=30).get_retry_strategy()
@@ -19,6 +20,8 @@ def collect(profile,region,compartment,config_file=None):
             if service in ('nlb','waf','redis','psql','opensearch','nosql','artifacts','devops','goldengate','fss','functions','apigw','apideploy') and method.startswith('list_') and not isinstance(data,list):data=data.items
             count=len(data) if isinstance(data,list) else 1
             entry.update(status='ok',count=count)
+            if method == 'get_waas_policy' and getattr(data,'lifecycle_state',None) == DELETED_STATE:
+                entry.pop('request_scope',None)
             return data
         except oci.exceptions.ServiceError as exc:entry.update(status='permission_denied' if exc.status in (401,403) else ('not_found_or_not_authorized' if exc.status==404 else 'failed'),http_status=exc.status)
         except Exception:entry.update(status='failed')
@@ -69,8 +72,11 @@ def collect(profile,region,compartment,config_file=None):
     collect_nlb(call,add,s,compartment)
     from .waf import collect_waf
     collect_waf(call,add,s,compartment)
-    from .edge_waf import collect_edge_waf
-    collect_edge_waf(call,add,s,compartment)
+    waas_list_index = len(s['coverage'])
+    excluded_deleted = collect_edge_waf(call,add,compartment)
+    waas_list_coverage = s['coverage'][waas_list_index]
+    if waas_list_coverage['status'] == 'ok':
+        waas_list_coverage['excluded_deleted_count'] = excluded_deleted
     from .network import collect_network
     collect_network(call,add,s,compartment)
     from .vpn import collect_vpn

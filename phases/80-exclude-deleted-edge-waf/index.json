@@ -1,0 +1,29 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "80-exclude-deleted-edge-waf",
+  "steps": [
+    {
+      "step": 0,
+      "name": "exclude-deleted-edge-waas-policies",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_edge_waf",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

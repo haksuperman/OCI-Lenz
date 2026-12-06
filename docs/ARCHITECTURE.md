@@ -1,824 +1,114 @@
-# Architecture
+<a name="architecture"></a>
+# 아키텍처
 
-현재 구조:
-- `AGENTS.md`: Codex 프로젝트 규칙
-- `scripts/execute.py`: 단계 실행, 독립 AC 검증, 상태 기록
-- `tests/test_execute.py`: 네트워크 없는 하네스 회귀 테스트
-- `docs/`: 요구사항, 설계, 결정, 실행 절차
-- `phases/`: 독립 작업 지시와 실행 가능한 AC
+**한국어** · [English](en/ARCHITECTURE.md)
 
-앱 실행 경로: OCI collector / synthetic fixture → 공통 snapshot → 관계 모델 →
-Draw.io generator → 같은 파일의 PNG export. 수집과 렌더링은 분리한다.
-연결에는 근거 API 필드를 보존하며 범위 밖·불명확한 대상은 미확인으로 표시한다.
+OCI-Lenz는 OCI 읽기 전용 수집 결과 또는 가상 입력을 공통 스냅샷으로 변환하고, API 근거 기반 관계 모델을 통해 Draw.io와 PNG를 생성합니다. `AGENTS.md`는 개발 규칙, `scripts/execute.py`는 단계 실행과 AC 검증, `tests/`는 회귀 검증, `phases/`는 실행 기록입니다.
 
-## Implemented application flow
+<a name="implemented-application-flow"></a>
+## 구현 흐름
 
-`oci-lenz sample` or `collect` → minimal snapshot → `model.graph` → `draw`.
-Default `architecture` loads the pinned jgraph and OCI skills plus a synthetic
-reference image. `ai.py` invokes per-user Codex login or the OpenAI Responses
-API and requests complete absolute rectangles/edge waypoints under aliases.
-`architecture.py` applies these coordinates directly, retains local real labels,
-adds the information index and verifies evidence/geometry. Invalid geometry
-receives up to two model repairs, without silent deterministic fallback. Saved
-plans are bound to inventory IDs/label footprints. CLI remains the interface;
-no credential registration service is added.
+`sample` 또는 `collect` → 최소 스냅샷 → `model.graph` → `draw` 순서입니다. Codex CLI나 OpenAI Responses API에 별칭과 라벨 크기, 공식 스킬과 가상 참고 이미지를 전달합니다. 모델은 절대 위치 사각형과 경로점을 반환합니다. 오류가 있으면 두 번까지 수정 요청합니다. `--no-ai`는 진단용 배치를 명시적으로 선택합니다.
 
-`scripts/validate_scenarios.py` exercises the same public CLI serially against
-independent synthetic inventories. Diagnostic structure/replay passes and actual
-AI visual acceptance are separate results. Per-case failures persist without raw
-process output, remaining cases continue, and resume requires revalidated XML,
-complete PNG payloads, matching snapshot/mode and unchanged artifact hashes.
-No collection API is called by this validation path.
+`draw.build_document`는 실제 API 소속을 반영한 공통 XML을 만들고, `architecture.py`는 모델 좌표를 적용합니다. 본문에서 숨긴 VNIC·NSG·라우트는 XML과 편집 가능한 정보 부록에 보존합니다. `display.prepare_display`가 관측 이름, 주소와 CIDR을 로컬에서 적용합니다. 주 VNIC가 확인되면 대표 주소로 우선 사용합니다. 오래된 스냅샷은 당시 저장하지 않은 필드를 다시 수집해야 합니다. 계정과 키는 로컬에서 관리합니다.
 
-The renderer computes growing region/compartment/VCN/subnet containers and keeps
-orthogonal edges in the nearest common ancestor. Known compartment names are
-applied locally; membership comes from the VCN compartment ID. Reference composition conventions
-are recorded without customer content. The overview synthetic fixture exercises
-multiple VCNs and compartments without reproducing any supplied customer topology.
+`presentation.service_frames`는 명시한 서비스 그룹으로 여러 VCN을 표현합니다. 실제 소속 및 관계 증거는 보존합니다. `visual_review`는 마스킹한 본문과 제한된 수정안을 사용합니다. 저장 배치는 인벤토리와 라벨 크기 서명이 일치하면 다시 사용할 수 있습니다. `typography`는 유니코드 라벨 크기, 제목 높이, 부록 줄바꿈을 계산합니다. 제목과 라벨 충돌을 검사하며, Backend Set은 실제로 같은 분기의 연결만 공유합니다.
 
-Only `architecture` is a public rendering mode. The former inventory/service-map
-renderers and separate ordering-hint model adapter have been retired.
-`draw.build_document` is the shared internal native XML scaffold; it builds just
-the overview unless a detail scene explicitly requests VCN pages. The public
-library renderer defaults to the same architecture flow as the CLI.
-`presentation.validate_groups` validates explicit VCN assignments independently
-of any legacy renderer. User groups remain optional and never inferred.
+`diagnostics.environment_report`는 로컬 인증, SDK·패키지 자산, Draw.io 실행 경로를 확인합니다. `DRAWIO_BIN`과 운영체제 기본 경로를 지원합니다. `scripts/validate_scenarios.py`는 가상 입력으로 CLI, XML 재현, PNG 무결성과 파일 해시를 검사합니다. AI 평가와 구조 검증 결과는 별도로 기록합니다.
 
-`display.prepare_display` copies the inventory for local operational labels,
-including observed secondary VNIC addresses on their Compute. Names and address
-labels are applied after alias-only model layout. Explicit --redact produces
-sharing labels; it never changes relationship resolution or mutates the source
-snapshot. Collector allowlists include VNIC public IP, LB address/public flag,
-network CIDRs and compartment IDs. Older snapshots require recollection for
-fields not originally stored.
+전체 구성도는 한 페이지이며 Draw.io의 두 번째 페이지는 정보 부록입니다. 본문 PNG는 `<테넌시명>_architecture_<YYYYMMDD>`라는 Draw.io 파일명과 같은 이름을 사용합니다. `information-index.png`는 부록입니다. 실제 이름이 없거나 공유 모드인 경우 각각 `unknown-tenancy`와 `redacted-tenancy`를 사용합니다. 네트워크 수집에는 DRG, LPG, RPC, IPSec, FastConnect와 API가 확인한 DRG Attachment 참조가 포함됩니다. Attachment 도형을 만들지 않고 직접 연결선에 근거를 보존합니다. 운영 파일에는 실제 이름과 주소가 남으므로 저장소 밖에 보관합니다.
 
-Default version-3 plans design a single whole-environment overview without
-reserving space for VNIC/NSG/route-table shapes. Their native cells and evidence
-remain hidden/editable and all resource information remains in the appendix.
---detail-pages requests an additional independent AI scene for VCN pages.
-Primary-VNIC placement and representative private/public addresses use SDK
-evidence when available; legacy snapshots do not establish primary status.
-GetLoadBalancer listener fields and backend target ports are labeled distinctly.
-Same-Backend-Set fanout can share a clear trunk without merging evidence edges.
+<a name="objective-overview-quality"></a>
+## 구성도 품질 지표
 
-`presentation.service_frames` applies explicit cross-VCN service panels to the
-overview without changing source membership or evidence. `typography` measures
-Unicode labels and stores rich text on the resource cell itself. `visual_review` renders
-a masked overview in an ephemeral directory, rejects PNG textual metadata,
-requests a bounded visual critique/revision through the selected provider, and
-revalidates revisions before use. It records accepted/needs_review explicitly;
-replay performs no model call. It never uploads unmasked customer output.
+`quality.assess`는 네이티브 라벨, 관계, 배치와 연결선 직교성을 검증합니다. 교차, 중첩, 리소스나 제목 침범, 간격, 꺾임, 우회, 사용 면적과 여백을 측정합니다. 비교는 같은 장면 서명과 품질 버전에서 수행합니다. 일반 교차와 충분한 공간이 확보된 네이티브 점프 아치를 구분하며 모호한 교차는 검토 대상으로 남습니다. 측정 결과는 별칭과 수치만 기록합니다. 정보 부록의 구조는 별도로 검증합니다.
 
-Default visual boundaries follow collected OCI membership. Service membership is
-a user decision; names, connectivity and customer reference diagrams are never
-classification inputs. Explicit user groups are optional presentation overrides.
-Editable reference files are inspected locally for typography/spacing/connector
-conventions only and remain outside the repository and model requests.
+<a name="content-aware-composition-quality-version-2"></a>
+## 콘텐츠 기준 배치와 여백
 
-Name wrapping prefers natural separators and avoids one-character trailing
-identifier fragments. The native router handles LB ownership fanout in display
-direction while retaining BackendSet.lb_id source/target and separate evidence
-edges. Model prompts request content-sized containers; helpers never resize or
-repack model placements to reduce whitespace. `composition.boundary_space`
-measures unused outer margins against actual child rectangles and native wire
-endpoints/bends, including side buses and foreign wires. Quality v6 returns
-alias-only bounds/per-side trim to the model. Straight through-crossings do not
-pin the old blank border. The model may crop frames while keeping absolute leaf
-positions and accepted branches; ordinary projection estimates cannot override
-occupied paths. Candidate geometry is revalidated. Without a measured connector
-visibility repair, extra bends/detours cannot be traded for a smaller canvas.
-The local scope heading follows the region with a 16px gap so frame cropping
-does not turn internal padding into an external blank page band; resource and
-edge geometry are unaffected.
+컨테이너는 자식, 라벨과 제목 높이에 맞춥니다. 카드와 부모 프레임의 크기, 내부 여백, 불필요한 공백, 정렬, 계층별 간격과 백엔드 흐름을 측정합니다. `composition.boundary_space`는 관측 도형과 실제 경로에 필요한 영역을 기준으로 경계 축소 후보를 제시합니다. 렌더러는 배치 좌표를 임의로 조정하지 않습니다. 기존 통로와 화살표 구조를 보존하는 변경만 품질 검토를 통과할 수 있습니다.
 
-`synthetic` provides a customer-free matrix for long labels, dense subnets,
-fanout, cross-compartment networks, unresolved scope and empty inventories.
-`scripts/validate_scenarios.py` serially exercises native PNG exports and replay.
-Scene container footprints reserve measured title heights. Index text is wrapped
-before measuring rows, and validation rejects clipping and row overlap.
+<a name="common-native-connector-contract"></a>
+## 공통 네이티브 연결선 규칙
 
-`diagnostics.environment_report` checks package assets, SDK availability, local
-AI configuration and renderer discovery without reading OCI profiles. Codex
-login status is bounded and its output is discarded; the direct API check only
-records runtime key/model presence. Shared `find_drawio` discovery supports PATH,
-explicit DRAWIO_BIN and system/per-user macOS app locations. Standalone wheels
-include runtime assets and user documentation; CI smoke runs outside checkout.
+화살표는 실제 아이콘·캡션과 직각으로 접속하고 제목, 리소스, 다른 연결선을 피합니다. 동일 부모의 분기는 공통 구간을 사용할 수 있습니다. 교차가 안전한 경우 점프 아치로 구분하며, 시각 표현이나 공용 구간으로 인해 API 관계가 합쳐지지 않습니다. 저장 배치의 좌표는 유지하면서 최신 라우팅을 적용합니다.
 
-The native router treats each visible container title line as an obstacle, using
-the same Unicode width estimate as wrapping plus a small clearance. Container
-borders remain traversable. Single links and shared backend trunks avoid titles
-without moving AI rectangles or changing evidence endpoints; saved geometry can
-be replayed to apply connector fixes without another model request.
+<a name="db-relationship-routing"></a>
+## DB 관계 연결 경로
 
-Collection stores only the tenancy name and selected compartment-name mapping
-in scope metadata. Identity lookup failures remain in coverage and do not drop
-resources. Architecture headings apply these names locally above the region;
-legacy snapshots show an explicit unknown name. Sharing and model previews hide
-the names. Long headings grow upward without moving AI placements. The first
-page exports as architecture.png; information-index and optional VCN pages retain
-their filenames.
-
-Resource names and details use one native editable Draw.io label on the resource
-group. No separate name/detail text vertices are created. Official vector symbols
-exclude the cleared toolkit caption bounds, while keeping their painted scale.
-The label starts three pixels below the symbol; HTML text is escaped and masked
-as text nodes for model previews. Architecture captions include only names and
-observed representative IPs, with CIDRs on network boundaries; listener/backend
-details remain in the information appendix. No index reminder is appended.
-Card reservations derive from current captions; changed footprints require a
-new validated layout and never bypass the saved-plan signature check.
-
-Card heights use the measured painted symbol, native caption and small padding.
-Backend Sets are logical editable name tags with no duplicate LB symbol. Their
-scene representation guides the model to keep them compact between the actual
-LB and its API-linked targets. Connector ports attach to visible symbol sides,
-symbol tops or caption bottoms with perimeter projection disabled. Small lateral
-stubs lead to a clear corridor above the caption; obstacle avoidance uses visible
-content bounds and title lines. API source/target direction remains unchanged.
-VCN/subnet boundaries use distinct weights and heading sizes. The overview omits
-unknown targets that participate only in hidden technical relations, while
-unresolved LB ownership endpoints remain visible; unresolved backend targets are now folded into Set-owned status (see below). All unknown cells and evidence
-remain editable in XML and available in the complete network-detail scene.
-
-Internet/NAT/Service Gateway cards use narrow measured captions and alias-only
-groups derived from their actual VCN parent. Geometry validation keeps each group
-connected by short aligned gaps near one VCN edge, rejects inflated gateway cards
-and large sparse group bounds, and returns invalid proposals to the model. No
-extra group box is drawn and no API membership changes. Diagnostic seed layouts
-pack the gateway row separately; actual AI rectangles are never repacked locally.
-Gateway name captions use 11px text within reservations measured at 12px to leave
-clearance for bold suffixes and avoid extra wrapping in the narrow cards.
-
-Current scenes contain topology, item footprints, aliases and the native XML
-scaffold; unused precomputed coordinate boxes are not retained. Display summaries
-contain observed addresses/CIDRs only; full listener/backend details stay in the
-information appendix. Only native resource-owned labels are supported. Old
-separate-label vertices and pre-version-3 top-level plans are rejected, not
-silently interpreted as current geometry. Nested per-scene version-2 metadata
-inside current version-3 plans is still part of the active model protocol.
-Published examples live in artifacts/ai-quality; obsolete generated examples are
-available in Git history. Dated publication reviews live under docs/history.
-
-`network.collect_network` uses the shared scoped, paginated, bounded-retry API
-wrapper for DRGs, all attachment types, LPGs and RPCs. Attachment network_details
-take priority over deprecated vcn_id. Only allowlisted IDs/type/peering state and
-peer region are stored. No remote region, tenant or compartment is traversed.
-Graph edges retain exact field evidence; peers missing from the selected scope
-stay unknown and visible in overview. DRG/RPC icons and official LPG architecture symbols join the same alias-only AI pipeline.
-Attachment records remain internal evidence; their cards are not drawn. No direct/transitive VCN peering edge
-or traffic reachability is invented. DRG route/distribution policies remain
-unsupported. Search reconciliation still covers the original supported types;
-new network resources use their List API coverage, not assumed Search support.
-
-`database.collect_base_database` lists scoped DbSystemSummary objects and per-system
-DbNodeSummary objects. VM./BM. shapes are classified as Base DB; other/unknown
-shapes are recorded unsupported rather than mislabeled. Client/backup subnets,
-NSGs and observed VNIC fields retain exact SDK evidence. No database credentials,
-keys, tags, connection strings or SQL access are used. Denied node/network calls
-do not discard the System; zero and failed calls remain distinct in coverage.
-The overview aggregates Base DB into one official System symbol with its actual
-Display Name and all observed client Node IPs (no backup IPs or hostname cards).
-Node/VNIC cells and API edges remain hidden/editable; the appendix and optional
-details retain them. A backend whose physical target is a hidden Node displays
-against its known System; ociEvidenceTarget stores the original Node ID and the
-validator checks both API evidence and the Node-to-System membership. Original
-graph endpoints are never mutated. Prior scene signatures/outputs are unchanged
-for snapshots without Base DB resources. DB catalog/PDB/Data Guard remain separate follow-up scope. Additional database
-platforms are implemented by database_services as described below.
-
-`vpn.collect_vpn` uses the same scoped, paginated, bounded-retry wrapper for
-ListCpes, ListIPSecConnections and per-connection ListIPSecConnectionTunnels.
-No Get call is needed: the tunnel List response already contains the allowed
-endpoints/status/routing fields. Membership evidence is the request's ipsc_id,
-not an invented response field. IPSecConnection.cpe_id/drg_id and attachment
-network_details.id resolve only against selected resources; outside endpoints
-stay unknown. An unreadable tunnel list retains its connection and unresolved
-attachments with failed coverage, distinct from successful zero results.
-CPE uses official editable art; VPN connections/tunnels use compact logical tags
-(the toolkit's VPN connector is not a standalone resource icon). Display names
-and observed VPN/CPE IPs are applied locally; status/routing/static routes stay
-in the appendix. These are configured relations, not validated packet paths or
-BGP route analysis. Search reconciliation remains limited to its original types.
-
-The collector and `model.graph` retain the canonical API inventory/evidence.
-`diagram_model.diagram_graph` derives a separate diagram projection for ALL
-pages. Attachment nodes/names are omitted, including information/detail pages;
-`diagram_resources` filters index rows. Each direct DRG/network edge requires
-both references from the SAME Attachment record (drg_id + network_details.id,
-or the explicitly recorded legacy VCN field). Outside/missing endpoints remain
-unknown. No VCN-to-VCN transit or packet reachability is inferred.
-
-Native projected edges store exact sorted `ociAttachmentIds` and `ociEvidence`;
-validation independently recomputes the projection from the snapshot and rejects
-forged endpoints, provenance, missing or duplicate relationship IDs. Repeated
-attachments for the same endpoint pair share one line while retaining all IDs.
-An already-present RPC owner edge absorbs the same attachment evidence rather
-than creating a duplicate. The direct IPSec owner line is omitted only when an
-observed attached-tunnel chain expresses that same DRG/connection relationship.
-The canonical source graph and coverage are never changed by this projection.
-
-Network layout requests contain aliases of actual endpoints only: VCNs left of
-each DRG, IPSec members right, RPC/peers above, with branch_gap clearance. No
-Attachment names, placement slots, badges or frames remain. The old frame
-module/validator/diagnostic arrangement has been removed. Fresh AI, visual
-revisions and replay validate these directions; diagnostic seeds are separate
-and never repair model-owned rectangles. Older network plans require fresh
-geometry; non-network scene signatures/current example replays are unchanged.
-
-The native router keeps model rectangles and actual projected endpoints fixed.
-It penalizes crossings/collinear overlap, evaluates alternative network target
-ports and makes at most two refinement passes, retaining only better overlap/path-complexity
-scores. Resource/title avoidance stays mandatory. Genuine shared endpoint stubs
-and reciprocal pairs are exempted from ambiguity counts; unrelated connections
-are never joined. `validation.json.routing_quality` reports residual network
-crossings and overlap length, independently of graph validity and AI review.
-This bounded greedy routing does not guarantee a global optimum.
-
-IPSec connection resources are native containers (`ociVPNContainer=1`) on the
-overview and optional network pages. A tunnel's parent is its known ipsec_id,
-which the collector records from the ListIPSecConnectionTunnels request scope.
-No ownership is inferred from names/IPs. Unknown owners remain explicit root
-resources/edges; empty known VPNs retain their named container. Network detail
-pages close over observed VPN families so a selected tunnel cannot lose its
-known parent or siblings. CPEs remain outside the container.
-
-AI scenes treat ipsec as a measured-header container and retain immutable
-API-owned child parents. Each child keeps its editable native label and IPs.
-Known tunnel-owner wires are hidden in native XML and omitted from the AI edge
-request because containment expresses ownership; their original API edge IDs
-remain validated. DRG/tunnel projected edges and the connection/CPE edge stay
-visible. The router traverses container bodies while avoiding VPN titles and
-unrelated child cards. Container moves in diagnostic seeds translate descendants;
-AI rectangles are applied without local regrouping/repacking. Native validation
-rejects parent changes even if a forged child would geometrically fit elsewhere.
-Older VPN layouts require regeneration; non-VPN example XML is unchanged.
-
-`fastconnect.collect_fastconnect` reuses the shared scoped/paginated/bounded-retry
-wrapper for ListVirtualCircuits, ListCrossConnectGroups and ListCrossConnects.
-Allowlisted VC metadata includes type, gateway_id, bandwidth/lifecycle/BGP state
-and mapping target IDs/VLAN/peer IPs only. BGP MD5, MACsec, provider/account keys,
-tags and customer-reference fields never persist. No Get/LOA/config APIs or
-remote-scope expansion is needed. Successful zero and failed calls remain
-separate coverage entries; Search reconciliation retains its original scope.
-
-Canonical relationships use VirtualCircuit.gateway_id, each mapping's
-cross_connect_or_cross_connect_group_id and CrossConnect.cross_connect_group_id.
-The Attachment-free projection merges an equivalent VC gateway relation with
-its DRG Attachment evidence. Unknown/missing mapping targets remain explicit;
-public/provider-managed circuits never gain an inferred DRG/CPE/provider path.
-CrossConnectGroup is a native container for its observed physical CrossConnect
-children; owner wires remain hidden/validated. VC resources stay outside those
-groups. FastConnect branches sit below their DRG with actual mapped endpoints
-nearby, leaving VCN-left/VPN-right/RPC-above conventions intact. No new group
-field is added when no FastConnect member exists, preserving prior non-FC plans.
-
-Virtual Circuit and physical CrossConnect resource icons reuse the unmodified
-FastConnect SVG image cell from official Oracle library entry 210. The enclosing
-stock connector line/caption are excluded so no decorative edge is mistaken for
-an API relationship. Physical group rectangles, resource captions and API edges
-are separate editable native cells. The same .drawio is exported to PNG. BGP
-states are appendix metadata, not a reachability test. VPN-over-FastConnect
-transport associations, advertised-route analysis and provider physical inventory
-outside scope are not inferred by this version.
-
-## Objective overview quality
-
-`quality.assess` validates native labels, graph structure and scene geometry, then
-measures ALL visible-edge crossings/overlap, card/title intrusions, diagonals,
-sibling spacing shortfall, bends/detours, canvas area relative to measured leaf
-footprints and trailing container slack. It never changes coordinates, evidence,
-API membership or official icon assets. Sub-micropixel anchor noise is rounded
-before intersection tests. Reports contain numeric measurements, fixed issue
-codes and scene aliases only. Optional detail pages retain structural validation
-but are not scored by this overview selector.
-
-Quality version 4 keeps raw crossings observable and classifies safe native
-bridges separately. Its base loss is lower-is-better for the SAME scene signature:
-1000 × (card/title intrusions + diagonals), 100 × unbridged crossings,
-0.15 × bridged crossings, 20 × overlap / sqrt(measured leaf area),
-5 × normalized spacing shortfall, 12 × excess route-length ratio,
-2 × bends / visible-edge count, 0.5 × canvas-area / measured-leaf-area,
-and 2 × container-slack ratio, plus composition/alignment/status-distance terms.
-Spacing targets are 16px for ordinary siblings, 24px when a container is involved
-and 8px within API-owned gateway clusters. Slack above 35% or route detours above
-100% produce warnings alongside any unbridged-crossing/overlap/intrusion/spacing violation.
-These are geometry heuristics, not an absolute aesthetic score.
-
-Visual review receives objective metrics and affected aliases. Candidates must
-pass native/scene validation, strictly reduce loss, never increase unbridged crossing,
-overlap, intrusion or diagonal metrics, and stay within 125% of INITIAL canvas
-area across the entire review budget. Equal, regressing or invalid proposals
-leave the incumbent unchanged. Existing review budgets remain unchanged; no
-automatic multi-candidate generation or extra model calls are added. Initial
-and final measurements and decision reasons go to visual-review.json. Fresh
-validation.json.layout_quality is written even for replay, --no-ai and --no-png.
-Objective warnings prevent visual acceptance; artifacts remain as needs_review.
-AI review remains necessary for concerns these heuristics cannot measure.
-
-`scripts/validate_repeatability.py` runs 2–10 independent fresh synthetic CLI
-generations without layout reuse, verifies XML/PNG and persists all failures and
-warnings plus min/max/mean metrics in repeatability-report.json. The scenario
-verifier recomputes objective metrics on resume instead of trusting older AI
-acceptance. Diagnostic-only runs are explicitly distinct from fresh AI evidence.
-
-Native connector ports use short outward approach corridors. The first/last
-segment meets the chosen resource face normally rather than running along that
-face and turning the arrowhead sideways. Side-by-side network resources prefer
-facing sides regardless of a wide tunnel tag's aspect ratio. LB/backend flow
-keeps its vertical port contract; fanout and alternative network ports retain
-normal approaches. Obstacles, source/target evidence and model rectangles stay
-unchanged. Replaying saved layouts can change connector geometry after this fix.
-The synthetic basic fixture includes a documentation-range public LB address;
-real resources still display only API-observed IPs, never a sample fallback.
-
-## Content-aware composition (quality version 2)
-
-`composition.policy` supplies one shared design rhythm to the initial alias-only
-AI request: 24px ordinary/container gaps, 12–16px inner padding, 32px connector
-corridors, 64px network corridors, 8px alignment tolerance and at most 8px card
-size allowance. These are design guides, not fixed region dimensions or a local
-packing engine. Existing minimum/ownership/direction constraints remain hard.
-
-`composition.measure` looks inside each actual container. It merges child X/Y
-projections, caps avoidable internal gaps at a 24px content rhythm (64px for the
-network region), adds measured headers/padding and compares content-sized area
-with current area. This detects empty margins on all sides and large blank bands
-without rewarding an artificial spreading/translation of children. Large empty
-subnets are measured against their own header minima; an entirely empty region
-is not assigned fictional content. Worst-container whitespace is recorded so a
-sparse subnet cannot disappear in a large region's weighted average.
-
-Quality v2 adds 20 × average avoidable whitespace, 8 × worst-container whitespace,
-6 × excess gap ratio (beyond 32px, or 96px for regional network branches),
-8 × normalized card inflation beyond the 8px allowance,
-4 × sibling alignment error, 6 × observed flow alignment error and
-20 × fully reversed flows. Same-kind siblings and actual gateway siblings are
-measured for alignment; unrelated kinds do not imply a row or service. Only
-observed one-to-one LB/backend edges in the SAME known VCN guide flow centering;
-fanout and cross-VCN edges are not forced into a made-up application column.
-
-Warnings use average/worst whitespace >20%/30%, excess gap ratio >0.25, card
-inflation >0.15, sibling alignment >0.35, flow alignment >0.20 or any reversed
-flow. Alias-only design_feedback contains affected IDs and content-derived sizes
-so review can revise the smallest affected area. Existing best-so-far rejection
-protects flow reversals as well as crossing/intrusion. Different quality versions
-are not compared. Old layouts remain replayable with freshly computed v2 metrics;
-policy-only changes do not alter inventory/footprint scene signatures.
-
-The renderer still applies AI rectangles exactly. Neither metrics nor guidance
-resize, reparent, hide or delete resources/edges. Native arrow approaches and
-observed LB IPs remain intact. AI visual critique remains independent of numeric
-acceptance; required headers/network corridors are not automatically treated as
-excess whitespace, and remaining subjective concerns stay needs_review.
-
-External API-evidenced network branches use orthogonal bends when useful.
-A sole Virtual Circuit/RPC or remote peer does not require DRG center-axis
-alignment. Legacy network_alignment_error counters remain zero for report
-compatibility; side direction, corridor and actual routed-wire safety metrics
-remain active. VCN frames are not displaced merely to straighten external links.
-
-Quality conflict measurement respects the renderer's intentional Backend Set/LB
-fanout trunks. For the SAME API-evidenced owner, it trims only the contiguous
-shared prefix (including intermediate bends) before comparing diverged branches.
-Crossings/overlap after divergence and between different owners still count.
-Original native paths remain intact for label/title intrusion checks and XML
-evidence validation. The low-level network router's metrics are unchanged. Wide
-containers spanning several narrow sibling columns are not forced to align with
-every individual column; same-kind comparable rows/columns still are measured.
-
-## Common native connector contract
-
-`connector_rules` derives row guides from actual visible configured edges and
-immutable API parents, excluding DRG/peering/VPN/FastConnect network links. A one-to-one non-network edge to an API container with one
-visible leaf aligns the external glyph with that leaf's glyph row, not the
-container's full midpoint. The edge still ends at the SAME container; no child
-edge or inferred membership is created. Multiple children/targets remain
-ambiguous and do not imply one chosen port. Guides carry alias IDs and measured
-official glyph offsets (or half the height for a logical tag).
-
-Every fresh AI scene plan receives connector_rule_version=3 before validation.
-check_plan rejects row mismatches and sends them through bounded design repair;
-visual revisions inherit the same contract. Legacy unmarked plans remain
-structurally replayable but quality reports connector_alignment_errors and
-connector_feedback instead of claiming compliance. The loss adds 1000 per
-mismatch and revisions cannot increase this metric. Guide-only metadata does
-not change inventory/label footprint signatures or move old rectangles.
-
-The common router uses source-aligned body ports below real container headers,
-regardless of service type. When endpoints/corridors are collinear and clear,
-it emits a straight connection even if an older/model route supplied doglegs.
-Headers, unrelated cards, occupied routes and real branching still justify
-orthogonal turns. Actual icons/labels/parents/API endpoints remain unchanged.
-This rule applies during every render, not as a patch to a particular PNG.
-
-`database_services` extends the same collector in MySQL, Autonomous, ExaCC,
-ExaCI and Exascale order. A separate MySQL client performs ListDbSystems and
-GetDbSystem; every other service uses DatabaseClient List APIs. Scoped failures
-retain parents and references. Coverage adds allowlisted request filters for
-per-system/per-cluster calls. The minimum SDK is 2.191 to cover Exascale models.
-No raw objects, connection payloads, tags, keys or contacts enter snapshots.
-
-Shared DB Node collection accepts db_system_id or vm_cluster_id request scope.
-Canonical vm_cluster_id edges explicitly cite the ListDbNodes request because
-DbNodeSummary has no VM cluster field. SCAN PrivateIp IDs are resolved with
-GetPrivateIp and retained alongside their observed addresses. ExaCC networks
-retain only network roles, node IP/VIP and SCAN IP lists. Networks are listed
-under both observed infrastructure and cluster parent IDs, always filtered to
-the selected compartment; a parent outside the scope is never fetched.
-
-The graph uses exact SDK reference fields for DB/container/VM/infrastructure/
-network/vault relationships. Cross-compartment references resolve after merging.
-Overview aggregates client Node IPs into their owning System or VM Cluster;
-physical backend evidence survives under ociEvidenceTarget. Unique observed
-DB endpoint IPs can resolve configured LB backends only inside the LB VCN;
-ambiguity stays unknown. Non-OCI networks and vaults are logical editable tags,
-not invented OCI subnet containers. Exascale clusters reuse official Exadata
-art because the pinned toolkit has no dedicated Exascale stencil. Existing
-snapshots without new database kinds keep their original scene contracts.
-
-
-## DB relationship routing
-Network and database endpoints participate in the same bounded orthogonal
-conflict avoidance. DB participation does not classify a database as network
-topology. When an ownership chain enters and leaves the same icon face, the
-router may choose another normal source/target face to avoid retracing a wire.
-It preserves AI rectangles, API endpoints, parents, names and observed addresses.
-The historical `network_edge_crossings`/`network_overlap_length` router keys now
-also include DB-involved pairs; the final overview evaluator still checks all
-visible relationships. Equal or worse refinement is discarded as before.
-
+인프라·클러스터·Node 관계는 API가 반환한 실제 부모 ID를 사용합니다. 관측된 클라이언트 IP를 소속 시스템이나 클러스터의 카드에 모아 표시할 수 있으며, 원래 Node 대상은 XML의 `ociEvidenceTarget`에 보존합니다. DB 연결선도 공통 충돌 회피와 접점 검증 대상입니다.
 
 ## Network Load Balancer
-NLB is a distinct `nlb` resource with its API's single `subnet_id`, NSG IDs,
-observed public/private IPs and minimal listeners. Backend Sets reuse the existing
-`backend_set`/`lb_id` display contract with NLB request ownership evidence.
-Collection uses scoped NLB List APIs through the shared pagination/retry/coverage
-adapter, supporting Collection.items and SDK-flattened lists. Listeners fall back
-to observed summary fields when a child read fails; other failed child lists stay
-explicitly failed in coverage rather than inventing backend relationships.
 
-An NLB Backend.target_id resolves only to a collected Instance ID or a unique
-PrivateIp.id returned for a collected VNIC. An unavailable ID does not block the
-same unique same-VCN configured-IP matching used by classic LB. No out-of-scope
-inventory is automatically enumerated. Normalized private-IP
-OCIDs are retained with VNICs to preserve exact target evidence; raw responses,
-tags, descriptions and configuration credentials are excluded. NLB participates
-in existing LB arrow direction, fanout, AI role guidance and name/IP rendering.
-The pinned official toolkit's generic LB symbol is reused honestly; no dedicated
-NLB artwork is fabricated.
+NLB는 단일 Subnet, NSG, 리스너와 Backend Set을 실제 API 필드로 보존합니다. 전용 아이콘이 없어 공식 일반 LB 아이콘을 재사용합니다. Private IP나 Instance OCID의 정확한 일치를 우선하며, 등록 IP는 같은 VCN의 유일한 관측 대상에만 연결합니다.
 
+<a name="regional-waf-protection"></a>
+## Regional WAF 보호 관계
 
-## Regional WAF protection
-Collect WebAppFirewallLoadBalancerSummary via scoped ListWebAppFirewalls only.
-Normalize Collection/items through the shared pagination/retry/coverage adapter.
-Store firewall identity/name, backend type, policy ID, lifecycle state and exact
-load_balancer_id. A `waf_protection` edge points from enforcement point to the
-collected classic LB, with WebAppFirewallLoadBalancer.load_balancer_id evidence.
-Out-of-scope/missing or non-LB targets remain unknown, without fetching another
-compartment or guessing by IP/name. A policy shared by enforcement points is not
-a duplicate physical WAF; keep each observed firewall ID and its own LB relation.
-Policy content is not queried or represented as a separate infrastructure card.
-
-WAF has no subnet/vcn membership and its native parent is the region. Parent and
-non-overlap constraints keep AI placements outside VCN/subnet boundaries. AI is
-guided to place it beside the referenced LB on the same icon row (or above with a clear title-free corridor), but the arrow direction and API
-endpoints stay fixed independently of position. It uses official WAF stencil 102
-and the common orthogonal conflict-aware routing, without joining physical DRG
-layout groups. The arrow means protection association, not a tested traffic hop.
-Edge WAF (WAAS) is collected separately below; its origin relationship has weaker
-IP-based evidence and never substitutes for this regional LB OCID association.
-
+Regional WAF는 Subnet 밖에 배치하고 `load_balancer_id`가 가리키는 LB로 화살표를 표시합니다. 대상이 범위 밖이면 미확인 상태를 유지합니다. 해당 화살표는 보호 설정을 의미합니다. Domain, IP, 이름으로 보호 대상을 추정하지 않습니다.
 
 ## Edge WAF / WAAS
-ListWaasPolicies uses the selected control-plane region and compartment; each
-returned policy ID is passed to GetWaasPolicy through the shared bounded retry,
-pagination and coverage adapter. Retain only summary identity/name/lifecycle,
-origin read status, and origins referenced by waf_config.origin or selected
-waf_config.origin_groups → origin_groups[].origins[].origin. No other origins are
-shown. Policy domains/CNAMEs, custom headers, certificates, rule bodies and full
-URIs are not serialized. Normalize URI host only; discard userinfo/path/query/
-fragment, preserve validated port integers and static selection-field evidence.
 
-Edge WAF is a global edge service: the selected region frame is inventory query
-context, not evidence of physical regional placement. Never assign VCN/Subnet
-membership. Reuse the official WAF icon as a distinct edge_waf resource. An IP
-literal may resolve only to ONE observed public LB/NLB or Compute resource across
-the explicitly selected scope. Hostnames use no DNS lookup; private/missing/
-ambiguous/unobserved targets remain editable logical edge_origin tags with
-unknown resource identity. Arrows mean configured origin selection plus observed
-address matching, not an OCI attachment or tested traffic path. Repeated origins
-to the same resource share one edge while source metadata retains all references.
+선택 범위에서 `ListWaasPolicies`를 호출합니다. 목록 상태가 `DELETED`면 상세 호출을 건너뛰고, 상세에서 `DELETED`인 정책도 빼며 `excluded_deleted_count`를 별도로 기록합니다. 기존 스냅샷을 그릴 때도 삭제 정책과 Origin 관계가 빠집니다. 전역 Edge WAF의 조회 리전은 물리 배치 근거로 쓰지 않습니다. 기본 Origin과 선택된 그룹의 안전한 host/port만 보존합니다. 관측된 유일한 공개 LB/NLB 또는 Compute IP로 연결하며 나머지는 편집 가능한 미확인 태그입니다. DNS·인증서·헤더·규칙·URI 인증정보는 수집하지 않습니다. 상세 실패는 정책은 유지하고 Origin 정보가 미확인임을 기록합니다.
 
-Get denial keeps the policy and an unavailable origin tag; successful empty
-selection stays not_configured, separate from unavailable reads or a 0-item List.
-Synthetic logical-origin IDs hash keys to avoid leaking names into identifiers
-and to keep quotes/slashes safe in native cell lookups. Redaction and alias-only
-visual previews mask configured hosts too. No external origin is contacted.
+<a name="common-connection-readability"></a>
+## 관계선 가독성
 
-## Common connection readability
+미확인 대상은 근거가 있는 출발점 가까이에 두고 동일 출발점의 분기를 같은 축으로 정렬합니다. 서로 다른 출발점을 한 분기로 표현하지 않습니다. 모델은 실제 리소스 소속과 관계를 유지하며, 배치 폭이 바뀔 때도 공통 제목·리소스 침범 검사를 적용합니다.
 
-`connector_rules.readability_groups` derives alias-only single-owner unresolved
-endpoint proximity and fanout alignment hints from the visible exact API graph.
-Every fresh AI request and visual revision receives these hints. Quality v3
-measures remote unknown targets and fanout misalignment as soft constraints:
-parent boundaries can prevent ideal proximity. No coordinates or parents are
-silently moved, including when replaying older saved plans.
+<a name="backend-owned-unresolved-status"></a>
+## Backend Set의 미확인 상태
 
-All visible edges now participate in occupied-corridor routing, including ordinary
-LB/NLB/backend/unknown relationships. Branches are routed in geometric target
-order with deterministic ID tie breaks. Fanout branches avoid occupied corridors,
-and bounded refinement uses the same evidenced-fanout-aware conflict measurement
-as quality acceptance. Existing normal endpoint stubs, orthogonal segments,
-container-title obstacles and immutable API endpoints remain mandatory. Routing
-costs still balance length, bends and conflicts; this does not promise zero
-crossings on every graph. Saved layouts gain routing fixes on replay; new resource
-placement needs a fresh AI layout, not a hidden local repacking pass.
+`backends_status`로 정상 빈 목록과 조회 불가를 구분합니다. 부정확한 LB 대상은 Set의 편집 가능한 상태 라벨에 반영합니다. NLB의 미해결 등록은 인접 주소 태그로 표현할 수 있습니다. 기존 빈 기록의 상태는 추가로 추론하지 않습니다. 알려진 연결의 근거와 관계는 유지합니다.
 
-## Backend-owned unresolved status
+<a name="short-routes-and-explicit-line-jumps"></a>
+## 짧은 연결선과 점프 아치
 
-LB/NLB collectors persist `backends_status=ok|unavailable` independently from the
-allowlisted backend list. A successful empty list creates no invented endpoint.
-Legacy empty lists without status cannot establish successful zero collection.
-`diagram_graph` derives a local `backend_badge` without mutating canonical graph
-or inventory. For classic LB, count unresolved configured backend entries per Set, including
-mixed known/unknown sets. Overview and optional detail scenes omit backend-only
-unknown targets from AI placement and hide unresolved backend edges in native XML.
-Other uses of an unknown node, such as peering, remain independently represented.
+열린 화살표, 일관된 선폭과 안전한 직각 교차의 점프 아치를 사용합니다. 아치는 선이 연결되지 않았음을 나타냅니다. 끝점이나 꺾임, 리소스에 너무 가까운 교차는 모호한 교차로 기록합니다. 경로 길이, 꺾임, 침범과 남은 교차를 함께 검토합니다.
 
-The badge is part of the Set's one editable native label and measured footprint:
-its proximity is guaranteed locally, not an AI distance suggestion. A short down
-marker inside the label associates unresolved configured targets with the Set;
-failed/unknown collection status uses plain text without an invented target arrow.
-No extra resource, OCI parent membership, or API relationship is created. Hidden
-native endpoints/edges and original backend fields remain intact. Changed label
-footprints require a new AI layout; old signed plans are rejected normally.
+<a name="managed-cache-postgresql-and-opensearch"></a>
+## OCI Cache·PostgreSQL·OpenSearch
 
-## Short routes and explicit line jumps
+선택 컴파트먼트의 List/Get 메타데이터에서 관측된 Subnet, NSG, 서비스별 Endpoint IP를 보존합니다. 대표 주소를 본문에 표시하고 기타 주소는 부록에 담습니다. PostgreSQL은 관측 Primary IP를 우선하며 연결 상세가 없으면 네트워크 응답의 주소만 사용합니다. DNS, 데이터 노드, 외부 서비스 간 연결은 임의 생성하지 않습니다.
 
-All visible native edges use `jumpStyle=arc;jumpSize=8`, 1.4px strokes and 8px
-open arrowheads, including reversed LB ownership arrows. Resource/title avoidance,
-normal endpoint stubs and actual native source/target remain unchanged. Short
-collinear routes stay straight across an independent perpendicular wire. A proper
-crossing costs 16 route units, bends cost 26, collinear overlap costs 24 per unit;
-contacts near an existing end/bend and turns close to another wire cost 400.
-Occupied parallel lanes use 16px offsets so an 8px arc has room.
+<a name="regional-nosql-metadata-and-cache-symbol-reuse"></a>
+## NoSQL 메타데이터와 Cache 심벌
 
-The same-owner fanout exemption remains exact and evidence-based: LB/Backend Set branches and API-confirmed branches on the same DRG may share their initial prefix. Only the initial DRG face bus and a 16px junction clearance are exempted from occupied routing; later reconvergence and other DRGs remain conflicts. Raw independent-wire crossing
-counts are never rewritten. `line_jumps.crossing_report` classifies a crossing as
-bridged only when the later native wire has arc styling, the intersection is at
-least 10px from all segment ends/bends, the arc envelope clears resource/title
-bounds, and neighboring crossing clusters do not crowd it. All other crossings
-remain `unbridged_crossings`; unrelated collinear overlap always remains an issue.
-A bridge is a display convention, not a junction or reachability evidence.
-Quality v4 permits an increase in clean bridged crossings when total readability
-loss improves, while protecting ambiguous crossings, overlap, intrusion, diagonal,
-flow reversals and native alignment from regression. Existing AI rectangles and
-source snapshots are not moved or edited on replay. Fresh AI/review prompts ask
-for compact evidenced branches and short monotone flow, with no invented service
-membership. Exported crossing PNGs require visual inspection as well as XML flags.
+캐시는 Oracle 자료에 쓰인 공식 NoSQL 심벌을 재사용합니다. NoSQL은 별도 리소스 유형이며 `ListTables`의 최소 메타데이터만 보존합니다. VCN 밖이면서 소유 컴파트먼트 안에 표시하며 IP·Subnet·게이트웨이 관계를 추론하지 않습니다. GetTable·DDL·행·인덱스·사용량·복제를 조회하지 않습니다.
 
-## Managed Cache, PostgreSQL and OpenSearch
+<a name="regional-storage-and-developer-services"></a>
+## 지역 스토리지와 개발자 서비스
 
-`managed_data.collect_managed_data` uses the same explicit compartment, central
-pagination/3-attempt retry/coverage boundary as existing services. `redis`, `psql`
-and `opensearch` clients list their resources and get only returned IDs. PostgreSQL
-also calls GetConnectionDetails for observed endpoint IPs; CA certificate, FQDN,
-ports, usernames, hashes, auth settings, tags and raw bodies are not serialized.
-Primary connection data takes precedence over a preliminary NetworkDetails IP.
-Failed connection reads keep an observed primary from NetworkDetails.
+Object Storage, Container Registry, DevOps는 컴파트먼트의 VCN 외부에 표시합니다. 버킷 이름과 OCID 확인 상태를 구분하며 네임스페이스 실패로 조회할 수 없는 경우를 기록합니다. DevOps 링크는 실제 프로젝트 소속만 표현합니다. 버킷·이미지·코드 내용, 실행 이력과 빌드·배포 변수는 범위 밖입니다.
 
-Canonical kinds are `oci_cache`, `postgresql_db_system`, `opensearch_cluster`.
-Persist identity/name/compartment, lifecycle, observed subnet and NSG IDs, validated
-literal IPs with endpoint role/instance ID and collection/network status only.
-Invalid IP strings never cause DNS resolution. A denied Get retains the summary;
-missing network data stays unavailable, never mapped by IP/name to a guessed
-subnet. Known out-of-scope network IDs remain unresolved and resolve normally
-when explicitly selected snapshots are merged. NSG evidence uses the actual
-RedisCluster.nsg_ids, DbSystem.network_details.nsg_ids or OpensearchCluster.nsg_id.
-No individual service nodes are invented from counts or endpoints.
+<a name="goldengate-deployments"></a>
+## GoldenGate 배포
 
-New service IP-only LB backends resolve only to a unique observed endpoint in the
-same LB VCN, with endpoint API fields in the evidence. FQDN/name guessing and
-cross-compartment crawling are excluded. Default captions are name/representative
-IP; the information appendix keeps all observed addresses and read statuses.
-Redis/psql/OpenSearch Collection wrappers use the shared unwrap boundary and
-real generated SDK methods are tested with two pages and detail calls.
+관측 GoldenGate 배포 이름과 Private/Public IP, 고객 VCN Private Endpoint의 Subnet을 사용합니다. API 상세가 없으면 목록의 관측 정보를 유지하며 NSG 상태를 구분합니다. 공개 프런트엔드 Subnet을 대신 사용하지 않습니다. DB 접속 정보, 복제 설정과 소스·타깃 흐름은 수집하지 않습니다.
 
-OpenSearch uses official library entry 49. PostgreSQL's 10 native vector cells
-come from Oracle's official v24.2 toolkit, separately bundled in postgresql.xml;
-the original 224-entry library is unchanged. No dedicated Cache-named entry was found
-in the referenced bundle; Cache now uses its original NoSQL entry 46, consistent
-with Oracle's official Cache illustration (see assets/oci/SOURCE.md). Both fresh AI and replay keep exact parents;
-existing signature protection, line-jump rules and redaction remain shared.
+<a name="file-storage--functions--api-gateway"></a>
+## File Storage·Functions·API Gateway
 
-## Regional NoSQL metadata and Cache symbol reuse
+파일 시스템은 컴파트먼트에, Mount Target은 실제 Subnet에 둡니다. Export Set ID로 Export 소속을 해석합니다. Functions는 관측 Application과 Subnet/NSG를 보존합니다. 여러 Subnet은 같은 도형을 중복하지 않습니다. Gateway는 Deployment 소속과 설정된 Function·HTTP 대상을 연결하며, 안전한 host/port만 유지합니다. 고유 관측 주소 증거가 없는 HTTP 대상은 미확인입니다. 고객 코드·환경·클라이언트 파일 마운트·HTTP 인증정보는 조회하거나 추정하지 않습니다.
 
-`nosql.collect_nosql` calls ListTables only in the explicitly selected compartment.
-The shared paginator unwraps TableCollection, records zero/denied/failed states
-and retains bounded retry behavior. Store TableSummary.id/name/compartment_id,
-lifecycle_state and fixed regional deployment scope only. List summaries are
-sufficient; GetTable, schema/DDL, indexes, rows, queries, usage and replicas are
-not fetched. The common add helper supports SDK `name` as well as display_name.
+<a name="nlb-reference-enrichment-and-registered-endpoint-annotations"></a>
+## NLB 등록 대상과 보완 조회
 
-`nosql_table` is a regional card under its API compartment, outside every VCN and
-subnet, including NoSQL-only compartments without VCNs. The native scaffold and
-validator derive compartment frames from VCN and NoSQL owners; optional detail
-cropping preserves direct compartment children. NoSQL never participates in
-subnet/NSG edges or IP-only backend resolution, and no Service Gateway/client
-connection is inferred. Compartment membership is not a traffic relationship.
+등록 ID와 IP를 보존하고, IP가 없는 정확한 대상 ID에만 범위 내 읽기 전용 보완 조회를 적용합니다. 결과는 `target_resolution_status`와 `target_resolution_stage`에 남습니다. IP가 있는 등록은 고유한 관측 대상에 연결하거나 Set 옆에 주소 태그를 표시합니다. 태그는 등록을 설명하며 실제 VM을 생성하지 않습니다.
 
-Cache keeps its existing subnet/NSG/IP semantics but changes from a logical tag
-to official icon 46, matching Oracle's published Cache presentation. NoSQL uses
-the same official artwork with its own kind and regional placement. Cache's
-changed caption/icon footprint invalidates old saved geometry normally. Native
-editing, alias-only AI input, redaction, deterministic replay and the common
-line-jump rules stay unchanged. Reference art/source URLs are recorded without
-copying private/customer examples or altering the pinned library.
+<a name="arrow-readability-contract-v2--quality-v5"></a>
+## 화살표 가독성과 연결 통로
 
-## Regional storage and developer services
-`regional_services.py` collects Object Storage `GetNamespace`, `ListBuckets`,
-`GetBucket`; Artifacts `ListContainerRepositories`; DevOps `ListProjects`,
-`ListRepositories`, `ListBuildPipelines`, `ListDeployPipelines`, `ListDeployEnvironments`.
-Lists always use the selected compartment and central pagination/retry/coverage.
-DevOps kinds are queried independently even when project enumeration is denied.
-Only IDs, names, actual compartment, lifecycle, project_id and environment type are
-allowlisted. No object/image/source contents, URLs, parameters, tags or connection
-credentials leave the adapter. Bucket detail is used solely to obtain its OCID.
-On detail denial the visible summary retains a deterministic SHA256 identity under
-`bucket-summary:` with `identity_status=list_summary`, never a fabricated OCID.
-A failed namespace prerequisite produces explicit `list_buckets: skipped`, distinct
-from successful zero results; namespace is used in memory and not stored.
+v2는 연결 항목·분기 행 72px, 네트워크 통로 96px를 권장합니다. 서로 다른 출발점의 화살촉은 분리하고 진입 구간을 확보합니다. 코드가 측정한 가독성 개선은 의미 없는 빈 여백 증가와 구분합니다. v6 여백 보정은 기존 자식 사각형과 연결선에 필요한 공간을 보존합니다.
 
-`REGIONAL_KINDS` shares compartment-only native placement and parent validation
-with NoSQL, including compartments without VCNs and optional detail-page cropping.
-DevOps child-to-project lines retain `*Summary.project_id` evidence; missing/out-of-
-scope projects remain unknown. These lines express ownership, never execution or
-traffic. No inferred Subnet/NSG/SGW/client/image-pull/build-to-deploy links exist.
-Official library entries 11/75/85 provide editable native icons. DevOps children
-reuse its service symbol; they are separate API resource kinds, not new stencils.
+OKE는 `oke.py`의 네트워크 메타데이터에 따라 관측 API Endpoint를 표시합니다. Pod Subnet은 정확한 VCN과 Subnet ID가 수집된 경우 편집 가능한 `OKE Pods` 표시를 추가합니다. Node Pool 도형이나 추정 트래픽 선은 생성하지 않습니다. `remote_regions.project`는 API 근거가 있는 미확인 RPC에만 외부 리전 표시를 부여합니다. LPG 상호 참조는 모든 근거를 보존하고 네이티브 `Local Peering` 라벨을 쌍당 한 번 표시합니다.
 
-## GoldenGate deployments
-The managed-data adapter adds GoldenGateClient ListDeployments/GetDeployment in
-the selected region and compartment, using shared Collection pagination, bounded
-retries and per-call coverage. DeploymentSummary contains private endpoint subnet
-and IP fields but no NSG field; GetDeployment supplies nsg_ids. On detail failure,
-retain observed summary identity/subnet/IP and mark detail/nsg status unavailable.
-An observed empty NSG list is ok, while an omitted detail field is not_reported.
-Only ID/name/compartment/lifecycle/subnet/NSGs, validated private/public IPs and
-local collection/evidence statuses are stored. Do not serialize ogg_data, users,
-credentials, FQDN/URLs, tags, ingress/placement internals or deployment settings.
-`network_evidence` records Deployment versus DeploymentSummary field provenance.
-The private endpoint subnet controls placement; load_balancer_subnet_id is not a
-substitute. No managed public LB, source/target database or replication line is
-invented. IP-only backends can resolve to a unique observed GoldenGate private
-endpoint only in the same evidenced LB VCN, under existing ambiguity rules.
-Official library entry 51 supplies the unchanged editable GoldenGate symbol.
+`gateway_boundary`는 근거가 있는 IGW·NAT·Service Gateway를 VCN 오른쪽 경계에 배치합니다. VCN 외부 쪽 도형도 실제 컴파트먼트의 경계를 준수합니다. 공식 심벌·라벨 뒤에 배경 마스크를 두며 인벤토리 노드를 추가하지 않습니다. DRG·Peering·VPN·FastConnect 외부 연결에는 장애물을 피하는 직각 꺾임을 허용합니다. 내부 LB 흐름의 꺾임과 우회가 늘어나는 여백 수정은 거부합니다.
 
-
-## File Storage / Functions / API Gateway
-`application_services.py` extends the common collector, canonical graph and native
-renderer. FSS lists systems/targets per observed AD; exports are independently
-compartment-scoped. Export membership joins matching export_set_id values, without
-inventing ExportSet resources or VM mounts. Missing AD prerequisites are skipped,
-not reported as successful empty lists. MountTarget summary network fields avoid
-LDAP/Kerberos-bearing detail reads; only referenced PrivateIp/IPv6 addresses are read.
-File systems remain AD resources with compartment placement outside VCN boundaries.
-Functions use Application/Function summaries only. API Gateway details supply IPs;
-Deployment details yield a narrow backend allowlist. Dynamic routing recursively
-extracts configured Function IDs and sanitized HTTP host/port only, with bounded
-depth and unsupported coverage. No DNS or data-plane invocation occurs.
-HTTP private addresses match unique observed VNIC/compute or LB/NLB endpoints in the
-Gateway VCN; observed public endpoints require global uniqueness in the snapshot.
-Unresolved endpoints retain canonical unknowns and participate in shared routing.
-Logical Export/Deployment tags use native labels; Functions share official service
-art, and Mount Target explicitly reuses File Storage art. Owner-derived placement
-is a visual anchor, not an invented runtime subnet. All Application subnet edges
-remain in the graph and index. All new shapes use existing alias-only AI layout,
-local labels/redaction, deterministic replay, connector and PNG export paths.
-
-
-## NLB reference enrichment and registered endpoint annotations
-`nlb_backends.resolve_nlb_backends` runs after scoped service collection and before
-Search comparison. Existing verified identities and configured IP addresses avoid
-new reads. OCID registrations without an IP use bounded/cached GetPrivateIp, GetVnic, explicitly filtered
-ListVnicAttachments(compartment_id, vnic_id), and GetInstance. Only allowlisted
-metadata is added, and actual compartment/ID/subnet consistency is checked before
-adding nodes. No other compartment is automatically enumerated. Backend entries
-retain target_resolution_status, while API coverage distinguishes denial/404/failure.
-load_balancers.match_backend_ip supplies the same configured-address relation for
-LB and NLB, independent of lookup status/stage or missing PrivateIp IDs. Exact known
-NLB identities take precedence. Registration target_id is retained separately from
-IP evidence; an IP-based relation does not claim the target OCID was resolved.
-Duplicate IP candidates and addresses outside the observed VCN are not guessed.
-Canonical unknown endpoints and registration IDs remain in the graph. For NLB only,
-`diagram_graph` projects each unresolved registration into a backend_endpoint logical
-tag, retaining the same source/target edge and configuration evidence. These tags
-have no invented VM icon: local registered IP only, without a VM failure caption.
-They inherit their Set's visual anchor, without asserting resource subnet placement.
-Shared proximity/fanout/orthogonal/jump rules apply; native validation enforces the
-visual anchor. Redacted labels suppress addresses and AI receives aliases/geometry
-only. Classic LB count badges and failed/legacy-empty collection badges remain.
-
-
-## Arrow readability contract v2 / quality v5
-All alias-only scene relationships receive corridor hints, not just LB edges.
-connector_rules measures deficient 72px edge gaps, obstructed fanout rows, crowded
-independent arrowheads and short terminal shafts; containment is not an instruction
-to move a child outside its actual parent. Proximity allowance grows with fanout
-size and reserved corridors. composition reserves lane budgets at edge LCAs,
-reduces area/whitespace weight and keeps genuinely empty frames content-sized.
-
-branch_routes builds same-origin row trees or side buses directly from actual
-endpoint/card bounds in all four directions. It creates no junction resource or
-invented target-to-target edge. Routes are used only when obstacle/title/boundary
-and foreign-wire clearance permit; otherwise the normal orthogonal router handles
-them. Different owners get distinct native landing positions. Multiple ports from
-the same owner retain their relationship identity without artificial head separation.
-Routing prefers 24px normal shafts, 8px foreign-card clearance, 24px lanes, larger
-open arrowheads/strokes and fewer bends. A 12px legacy shaft fallback avoids an
-export failure for tight old geometry, but quality marks it as needing review.
-Sub-micropixel boundary noise is tolerated; visible intrusions remain errors.
-
-Revisions cannot regress intrusion/contact/head/shaft/corridor metrics. A measured
-connector-visibility improvement can justify greater area and total scalar loss,
-with a guard against unrelated empty-frame inflation. Without connector gain,
-the earlier 125% area/lower-loss rules remain. v1 saved plans stay readable and
-are assessed with current metrics; the renderer never silently moves their boxes.
-Fresh AI and visual-review prompts request room before compactness. API edges,
-parents, immutable resources and alias privacy remain the same.
-
-`oke.py` reduces List/Get Cluster and NodePool responses to scoped network fields.
-An oke_cluster uses official stencil 74 and represents the observed API endpoint
-when its exact Subnet/VCN agree. A missing/conflicting endpoint anchor falls back
-to an observed VCN or the actual compartment; only the appendix retains its IPs.
-The control plane is not modeled as a VM in that subnet. `network_evidence` keeps
-Cluster versus ClusterSummary nested-field provenance. Node Pool IDs and network
-references remain metadata; no Node Pool shapes or inferred traffic arrows exist.
-Exact known Compute IDs are annotated without adding VMs; VCN-native Pod Subnet
-roles are re-applied on a display copy after merging selected compartments.
-No out-of-scope traversal, kubeconfig, Kubernetes API, hostnames, tags, OIDC, SSH
-or node metadata is persisted. List/Get failures and scope conflicts remain coverage.
-
-Confirmed Pod Subnets use a native editable rounded `OKE Pods` badge with the
-official OKE glyph in the reserved header row. Keep actual subnet name/CIDR and
-API membership; this annotation creates no inventory node or traffic edge. Routing
-and quality treat its full rectangle as a title obstacle. Saved scene signatures
-and resource placements remain compatible.
-
-`remote_regions.project` decorates only unresolved RPC peer targets with consistent,
-valid foreign `peer_region_name` evidence. Canonical inventory/edges are unchanged.
-A derived remote_region frame is a sibling of the collected region; remote_peer
-anchors retain canonical endpoint identity and official RPC stencils. No VCN/DRG
-or compartment membership is invented. Model scenes expose only aliases and an
-external_reference flag. The region container uses the same native style and
-header geometry as the collected region. Native routing avoids its title; canvas
-quality and generation footer bounds cover all root regions. Optional detail
-pages include only the external frames required by their visible peer references.
-Changed references require a fresh scene signature; no saved boxes are repacked.
-
-Local Peering uses the native edge label at relative x=0/y=0, with an opaque
-label background directly on the wire. One label per reciprocal LPG pair; retain
-all canonical references. Strict projection validation checks the expected label
-without relaxing source/target/evidence identity. Do not add a separate text box.
-
-`gateway_boundary` scopes boundary straddling to observed IGW/NAT/SGW ownership.
-Scene items carry boundary_side=right and compact bottom-right gateway groups.
-The same predicate validates a card center exactly on its VCN right edge; all
-other children retain ordinary containment. The VCN's occupied width includes
-boundary overflow for ancestor containment and sibling conflicts, without changing
-the native API parent. Detail-page crop accounts for the same external half.
-A native sibling backplate precedes the whole gateway to mask the border behind
-both the official glyph and its attached label. It is a presentation component,
-not an inventory node. Routing rejects both endpoints and stubs inside foreign
-resource content, including a gateway covering the VCN border. Boundary crop
-feedback pins the occupied right edge. Saved old layouts fail the new signature;
-no production geometry is silently resized or repacked.
-
-
-VCN 외부의 DRG·LPG/RPC Peering·VPN·FastConnect 연결에는 수평·수직 꺾임을
-허용한다. 직선을 만들기 위해 VCN 전체를 옮기거나 외부 아이콘의 행·중심축을
-일치시키지 않는다. DRG의 기존 방향·실제 부모·API 관계, 통로, 글자/리소스
-침범·사선·모호한 교차 검증은 유지한다. LB→Backend Set→Backend의 내부
-분기·도착 구조는 유지하며 여백 개선으로 내부 꺾임·우회가 늘면 거부한다.
-외부 꺾임 증가는 전체 측정 품질이 개선될 때 허용한다. 기존 저장 배치는 자동
-재배열하지 않으며 새 규칙을 배치에 반영하려면 AI로 새 배치를 생성한다.
-
-VPN–CPE의 관측 `cpe_id` 연결선에는 편집 가능한 `Site-to-Site VPN` 라벨을
-선 중앙에 얹는다. VPN당 한 번 표시하고 터널별로 반복하지 않는다. 실제
-VPN 이름과 수집된 터널 이름/IP·부모는 유지한다. VPN 컨테이너는 리전과
-어울리는 리전과 같은 #F7F6F3 배경과 Slate 100(#697778) 점선 논리 묶음으로 표시하며 FastConnect는 유지한다. 내부 터널은 흰색 사각 카드로 구분한다.
-이 스타일은 Oracle 공식 VPN 예시의 선 위 표기 방식을 참고한 프로젝트 디자인이며
-Oracle이 규정한 공식 색상이라는 뜻은 아니다. 좌표/장면 서명을 바꾸지 않는다.
-
-새 VPN 배치는 실제 터널들을 한 세로 열에 위아래로 정렬한다. 터널 수를 고정하지 않으며 기존 저장 배치의 좌표는 자동 변경하지 않는다.
-
-VPN 제목 옆에는 공식 Oracle OCI Library.xml:211 Site-to-site-VPN의 자물쇠 SVG만 표시한다. 원본 예제 연결선/캡션은 수입하지 않는다. 제목의 50px 왼쪽 여유와 심볼 영역을 라우팅/품질에서 보호한다. 심볼은 편집 가능한 표시 장식이며 리소스/관계를 추가하지 않는다. 헤더 공간이 바뀐 장면은 새 AI 배치가 필요하며 저장 서명을 임의로 이식하지 않는다.
-
-VPN 배경은 OCI Region과 동일한 #F7F6F3, 테두리는 Slate 100(#697778)을 사용한다. 흰색 터널 카드, 공식 자물쇠 심볼과 기존 배치/관계를 유지한다. 팔레트를 활용한 프로젝트 스타일이며 공식 VPN 필수 색상이라는 뜻은 아니다.
-
-새 커넥터 규칙 v4는 같은 VPN 자식 터널의 중심 X 차이가 8px를 넘으면 배치를 거부한다. v1~v3 저장 배치는 이전 좌표 재생을 허용하고 자동 재배열하지 않는다.
+VPN–CPE의 `cpe_id` 연결은 편집 가능한 `Site-to-Site VPN` 라벨을 한 번 표시합니다. VPN 프레임은 #F7F6F3 배경, Slate 100 점선과 공식 211번 자물쇠 SVG를 쓰는 프로젝트 표시 방식입니다. 제목 왼쪽에 50px를 확보하고 흰색 터널 카드를 한 열로 배열합니다. v4는 중심 X 차이가 8px를 넘는 새 배치를 거부하며, v1~v3 저장 배치는 이전 좌표로 재생할 수 있습니다.
 
 ## 명시적 복수 리전
+
 `inventory_scope.merge`는 선택 리전×컴파트먼트의 단일 수집 결과를 합치며, 단일 리전의 `scope.region`은 유지한다. 복수 리전은 `scope.regions`/리소스 `region`을 저장하고 OCID의 리전 충돌·지역 metadata 누락·누락된 리전 스냅샷을 거부한다. 서로 다른 리전이 동일한 전역 Edge WAF 정책을 반환하면 `observed_regions`로 양쪽 관측을 보존하고 특정 리전 프레임에 귀속시키지 않는다. 관계는 모두 합친 뒤 한 번 해석한다.
 공통 scaffold/AI scene은 실제 리전별 최상위 프레임과 `(region, compartment_id)` 표시 프레임을 사용한다. 같은 글로벌 컴파트먼트를 여러 번 표시할 뿐 인벤토리 ID를 복제하지 않는다. 기존 공식 아이콘·절대 좌표·부모 검증·저장 배치 서명·footer/품질은 동일 경로를 사용한다.
 알려진 실제 RPC는 리전 간 원본 `peer_id`로 연결한다. 선택 리전에 있는 미조회 피어는 API 상대 리전 근거로 그 프레임에 고정한 참조이고, 범위 밖은 기존 외부 프레임이다. 여러 리전에서 공유한 근거 부족 대상은 한 리전에 임의 귀속시키지 않는다. 명시 서비스 패널도 관측 리전별로 분리하고 그룹 자체를 추론하지 않는다.

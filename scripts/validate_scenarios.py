@@ -21,7 +21,7 @@ from oci_lenz.draw import render,validate
 from oci_lenz.quality import assess
 
 CASES=('basic','overview',*SCENARIOS)
-ARTIFACTS=('snapshot.json','coverage.json','architecture.drawio','architecture.png',
+ARTIFACTS=('snapshot.json','coverage.json',
            'information-index.png','visual-review.json','validation.json')
 
 
@@ -65,22 +65,28 @@ def inspect_png(path):
 
 def verify_case(out,snapshot,ai):
     """Always validate current artifacts, including on resume; do not call a model."""
-    xml=(out/'architecture.drawio').read_text();display=prepare_display(snapshot)
+    provenance=json.loads((out/'validation.json').read_text())
+    filename=provenance.get('architecture_file','architecture.drawio')
+    if not isinstance(filename,str):raise ValueError('invalid architecture filename')
+    architecture=Path(filename)
+    if filename!=architecture.name or architecture.suffix!='.drawio':raise ValueError('invalid architecture filename')
+    overview_png=architecture.with_suffix('.png').name
+    xml=(out/architecture).read_text(encoding='utf-8');display=prepare_display(snapshot)
     validate(xml,display)
     layout=json.loads((out/'skill-layout.json').read_text()) if ai else None
     if render(display,layout,style='architecture')!=xml:raise ValueError('synthetic replay differs')
     cells=list(E.fromstring(xml).find('diagram').iter('mxCell'))
     if not set(diagram_graph(snapshot)[0])<={c.get('id') for c in cells}:raise ValueError('missing synthetic resource')
     if json.loads((out/'coverage.json').read_text())!=snapshot['coverage']:raise ValueError('coverage differs')
-    pngs={name:inspect_png(out/name) for name in ('architecture.png','information-index.png')}
+    pngs={name:inspect_png(out/name) for name in (overview_png,'information-index.png')}
     review=json.loads((out/'visual-review.json').read_text())
-    provenance=json.loads((out/'validation.json').read_text())
     if ai and (provenance.get('skill_invoked') is not True or provenance.get('reused_layout') is not False):
         raise ValueError('fresh AI provenance required')
     by_id={c.get('id'):c for c in cells}
     nodes,edges=diagram_graph(snapshot)
     labels=[k for k,c in by_id.items() if k in nodes and c.get('visible')!='0' and 'ociNativeLabel=1;' in c.get('style','')]
-    files=(*ARTIFACTS,'skill-layout.json') if ai else ARTIFACTS
+    files=(*ARTIFACTS,filename,overview_png)
+    if ai:files+=('skill-layout.json',)
     return {'graph_valid':True,'replay_equal':True,'png_dimensions':pngs,
             'graph_nodes':len(nodes),'evidence_edges':len(edges),'native_resource_labels':len(labels),
             'official_vector_groups':sum(k+'-icon' in by_id for k in labels),

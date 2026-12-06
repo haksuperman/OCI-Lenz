@@ -1,5 +1,7 @@
 # AI로 생성한 가상 아키텍처 예시
 
+**한국어** · [English](README.en.md)
+
 고객사 정보 없이 `oci_lenz.model.sample`과 `oci_lenz.synthetic`에서 만든
 독립 가상 환경입니다. 고객사 참고 사진·원본 Draw.io·실제 수집 데이터는
 사용하지 않았습니다. 이름, 주소, 관계는 모두 가상 데이터입니다.

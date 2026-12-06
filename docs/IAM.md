@@ -1,11 +1,18 @@
-# Read-only API permissions
+<a name="read-only-api-permissions"></a>
+# 읽기 전용 API 권한
 
-The app never creates policies. The operator provides an existing API-signing profile and an authorized compartment/region. `read` includes inspect; "read-only account" must actually have each required permission. No instance metadata or userdata are persisted.
+**한국어** · [English](en/IAM.md)
 
-| API | Resource type / verb |
+기존 OCI API 서명 프로필과 승인된 리전·컴파트먼트를 사용합니다. 아래 표의 IAM verb와 권한 식별자를 테넌시 정책에서 확인하세요. `read`는 `inspect`를 포함하며, 앱은 IAM 정책을 생성하거나 변경하지 않습니다. Compute 메타데이터나 userdata는 저장하지 않습니다.
+
+404는 미존재 또는 권한 제한일 수 있어 `not_found_or_not_authorized`로 기록합니다. 리전·컴파트먼트·서비스·API는 커버리지에서 확인하며, 원문 오류는 저장하지 않습니다.
+
+Base DB 네트워크 주소에는 `GetVnic`과 `ListPrivateIps` 권한이 필요합니다. DB 접속, 암호, wallet과 SSH 키는 조회하지 않습니다. IPSec 수집에는 `inspect cpes`와 `inspect ipsec`을 사용합니다. 터널 비밀이나 CPE 장비 구성 권한은 요청하지 않습니다. FastConnect의 List 응답에 포함될 수 있는 BGP 인증 키와 MACsec 정보는 제거합니다.
+
+| API | 리소스 유형 / IAM verb |
 | --- | --- |
-| GetTenancy | TENANCY_INSPECT for the tenancy name only |
-| GetCompartment | inspect compartments (COMPARTMENT_INSPECT); selected compartment name only |
+| GetTenancy | TENANCY_INSPECT 테넌시 이름만 |
+| GetCompartment | inspect compartments (COMPARTMENT_INSPECT); 선택 컴파트먼트 이름만 |
 | ListVcns | inspect vcns |
 | ListSubnets | inspect subnets |
 | ListRouteTables | inspect route-tables |
@@ -13,57 +20,35 @@ The app never creates policies. The operator provides an existing API-signing pr
 | ListNatGateways | inspect nat-gateways |
 | ListInternetGateways | inspect internet-gateways |
 | ListServiceGateways | inspect service-gateways |
-| ListDrgs | inspect drg-object (DRG_READ); inspect drgs includes it |
-| ListDrgAttachments (attachment_type=ALL) | inspect drg-attachments (DRG_ATTACHMENT_READ); inspect drgs includes it |
+| ListDrgs | inspect drg-object (DRG_READ); inspect drgs에 포함 |
+| ListDrgAttachments (attachment_type=ALL) | inspect drg-attachments (DRG_ATTACHMENT_READ); inspect drgs에 포함 |
 | ListLocalPeeringGateways | inspect local-peering-gateways (LOCAL_PEERING_GATEWAY_READ) |
 | ListRemotePeeringConnections | inspect remote-peering-connections (REMOTE_PEERING_CONNECTION_READ) |
 | ListCpes | inspect cpes (CPE_READ) |
 | ListIPSecConnections | inspect ipsec (IPSEC_CONNECTION_READ) |
-| ListIPSecConnectionTunnels | inspect ipsec (IPSEC_CONNECTION_READ), selected connection only |
+| ListIPSecConnectionTunnels | inspect ipsec (IPSEC_CONNECTION_READ), 선택 연결만 |
 | ListVirtualCircuits | inspect virtual-circuits (VIRTUAL_CIRCUIT_READ) |
 | ListCrossConnectGroups | inspect cross-connect-groups (CROSS_CONNECT_GROUP_READ) |
 | ListCrossConnects | inspect cross-connects (CROSS_CONNECT_READ) |
 | ListDbSystems | inspect db-systems (DB_SYSTEM_INSPECT) |
-| ListDbNodes | inspect db-nodes (DB_NODE_INSPECT), with selected DB System filter |
-| ListInstances | read instances (INSTANCE_READ), not only inspect |
-| ListVnicAttachments | read vnic-attachments plus inspect instances |
+| ListDbNodes | inspect db-nodes (DB_NODE_INSPECT), 선택 DB System 필터 적용 |
+| ListInstances | read instances (INSTANCE_READ), inspect보다 넓은 read 권한 |
+| ListVnicAttachments | read vnic-attachments 및 inspect instances |
 | GetVnic | read vnics |
 | ListPrivateIps | inspect private-ips |
 | ListLoadBalancers | inspect load-balancers |
-| GetLoadBalancer | read load-balancers; allowlisted listener protocol/port/default backend set only |
-| ListBackendSets, ListBackends | read load-balancers for backend details |
-| SearchResources | visibility follows permissions of the searched resource types; results are not a completeness guarantee |
+| GetLoadBalancer | read load-balancers; 허용된 리스너 프로토콜·포트·기본 Backend Set만 |
+| ListBackendSets, ListBackends | read load-balancers 백엔드 상세 조회 |
+| SearchResources | 조회 가능한 리소스 유형은 권한에 따르며 전체 인벤토리는 별도로 검증 |
 
-404 can mean not found or hidden by authorization; coverage labels it `not_found_or_not_authorized`, not success with zero records. The source region/compartment/service/API is recorded for every call; raw error messages are discarded.
-
-Authoritative references (verify against tenancy policies before use):
-- https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/corepolicyreference.htm
-- https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/lbpolicyreference.htm
-- https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/iampolicyreference.htm
-- https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/iampolicyreference.htm
-- https://docs.oracle.com/en-us/iaas/Content/Search/Concepts/queryoverview.htm
-- https://docs.oracle.com/en/cloud/paas/base-database/guide/policy-details.html
-- https://docs.oracle.com/en/engineered-systems/exadata-database-exascale/exdxs/exadb-xs-policy-details.html (shared ListDbNodes permission table)
-
-Base DB network addresses reuse GetVnic/ListPrivateIps permissions above. The
-collector never connects to a database or reads passwords, wallets, SSH keys or
-connection strings. IAM policies are not created or modified.
-
-IPSec collection deliberately does not call GetIPSecConnectionTunnelSharedSecret,
-GetIPSecConnectionDeviceConfig or any CPE/device template/configuration API.
-`inspect cpes` covers ListCpes; `inspect ipsec` covers the connection and
-tunnel List operations;
-`read ipsec` additionally grants device-config/secret access and is
-not required by this feature. No tunnel BGP authentication fields are retained.
-See the [Oracle core verb/resource permission table](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/corepolicyreference_topic-Details_for_Verb__ResourceType_Combinations.htm).
-
-FastConnect metadata uses only the three List APIs above. No LOA, device config,
-MACsec secret or BGP-key API is called. ListVirtualCircuits can include a
-CrossConnectMapping.bgp_md5_auth_key: the collector explicitly excludes it and
-never serializes raw SDK objects. Provider keys/account IDs, customer-reference
-fields, tags and MACsec properties are also omitted. State metadata does not
-verify BGP route exchange or application reachability. Permissions follow the
-[Oracle core policy table](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/corepolicyreference_topic-Details_for_Verb__ResourceType_Combinations.htm).
+- [참고](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/corepolicyreference.htm)
+- [참고](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/lbpolicyreference.htm)
+- [참고](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/iampolicyreference.htm)
+- [참고](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/iampolicyreference.htm)
+- [참고](https://docs.oracle.com/en-us/iaas/Content/Search/Concepts/queryoverview.htm)
+- [참고](https://docs.oracle.com/en/cloud/paas/base-database/guide/policy-details.html)
+- [참고](https://docs.oracle.com/en/engineered-systems/exadata-database-exascale/exdxs/exadb-xs-policy-details.html)
+- [Oracle core verb/resource permission table](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/corepolicyreference_topic-Details_for_Verb__ResourceType_Combinations.htm)
 
 ## 확장 DB 서비스 권한
 
@@ -101,7 +86,6 @@ SQL, wallet 다운로드, Autonomous 접속 문자열 조회, SSH/DB 암호, MyS
 - [ExaCI 정책](https://docs.oracle.com/en/engineered-systems/exadata-cloud-service/ecscm/ecs-policy-details.html)
 - [Exascale 정책](https://docs.oracle.com/en-us/iaas/exadb-xs/doc/exadb-xs-policy-details.html)
 
-
 ## Network Load Balancer
 
 | API | 필요 권한 | IAM verb/resource |
@@ -116,7 +100,6 @@ IP가 제공된 항목은 LB와 공통 규칙으로 연결하며 이 API의 성�
 정책은 사용자가 준비하며 앱은 IAM 정책을 생성하거나 수정하지 않는다.
 공식 근거: [Oracle NLB IAM 권한표](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/nlbpolicyreference.htm).
 
-
 ## Regional WAF
 
 | API | 필요 권한 | IAM verb/resource |
@@ -128,7 +111,6 @@ GetWebAppFirewall(`WEB_APP_FIREWALL_READ`)이나 정책 Get/List·규칙/로그 
 필요하지 않다. 보호 대상 LB는 기존 선택 범위의 LB 목록에서 확인한다. IAM 정책은
 앱이 생성/수정하지 않는다. Regional WAF 자체에는 WAAS 권한이 필요하지 않으며 Edge WAF 권한은 아래에서 설명한다.
 공식 근거: [Oracle WAF IAM 권한표](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/wafpolicyreference_topic-Details_for_WAF_Policies.htm).
-
 
 ## Edge WAF / WAAS
 
@@ -178,7 +160,8 @@ GetTable(`NOSQL_TABLE_READ`), Query/GetRow, 인덱스·사용량·복제 API는 
 공식 근거: [Oracle NoSQL 정책 참조](https://docs.oracle.com/en/cloud/paas/nosql-cloud/odsql/).
 
 ## Object Storage · Container Registry · DevOps metadata
-| Service / API | Minimum permission | Resource verb |
+
+| 서비스 / API | 최소 권한 | 리소스 verb |
 | --- | --- | --- |
 | Object Storage GetNamespace | No additional IAM permission for caller namespace | Authenticated caller; no compartment_id parameter |
 | Object Storage ListBuckets | BUCKET_INSPECT | inspect buckets in selected compartment |
@@ -199,7 +182,8 @@ Sources: [Object Storage IAM](https://docs.oracle.com/en-us/iaas/Content/Identit
 [DevOps IAM](https://docs.oracle.com/en-us/iaas/Content/devops/using/devops_iampolicies.htm).
 
 ## OCI GoldenGate (OCIGG)
-| API | Minimum permission | Resource verb |
+
+| API | 최소 권한 | 리소스 verb |
 | --- | --- | --- |
 | ListDeployments | GOLDENGATE_DEPLOYMENT_INSPECT | inspect goldengate-deployments in selected compartment |
 | GetDeployment | GOLDENGATE_DEPLOYMENT_READ | read goldengate-deployments in selected compartment |
@@ -211,9 +195,9 @@ No IAM policies are applied by OCI-Lenz.
 Source: [Oracle GoldenGate IAM](https://docs.oracle.com/en/cloud/paas/goldengate-service/ocigg/oracle-cloud-infrastructure-goldengate-policies.html),
 [DeploymentSummary fields](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/golden_gate/models/oci.golden_gate.models.DeploymentSummary.html).
 
-
 ## File Storage · API Gateway · OCI Functions
-| API | Minimum permission | IAM verb/resource |
+
+| API | 최소 권한 | IAM verb/resource |
 | --- | --- | --- |
 | ListAvailabilityDomains | COMPARTMENT_INSPECT | inspect compartments (selected compartment request scope) |
 | ListFileSystems | FILE_SYSTEM_INSPECT | inspect file-systems |
@@ -244,8 +228,8 @@ Sources: [File Storage IAM](https://docs.oracle.com/en-us/iaas/Content/Identity/
 [Networking verbs](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/corepolicyreference_topic-Details_for_Verb__ResourceType_Combinations.htm),
 [IAM discovery permissions](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/iampolicyreference.htm).
 
-
 ### NLB 백엔드 보완 조회
+
 | API | IAM verb/resource | 용도 |
 | --- | --- | --- |
 | GetPrivateIp | inspect private-ips (PRIVATE_IP_READ) | 관측된 Backend.target_id가 가리키는 Private IP만 |
@@ -261,6 +245,7 @@ ID 관계는 우선 유지한다. 등록 IP가 있다면 보완 조회는 필요
 공식 근거: [Core API permissions](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/corepolicyreference_topic-Permissions_Required_for_Each_API_Operation.htm).
 
 ## Kubernetes Engine(OKE) 네트워크
+
 | API | 최소 IAM 권한 | verb/resource |
 | --- | --- | --- |
 | ListClusters | CLUSTER_INSPECT | inspect clusters |
@@ -280,4 +265,5 @@ AdministerK8s, 토큰·환경·SSH 설정, Kubernetes API 및 쓰기 작업은 �
 [Node Pool Pod 네트워크](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/container_engine/models/oci.container_engine.models.OciVcnIpNativeNodePoolPodNetworkOptionDetails.html).
 
 ## 복수 리전 실행
+
 반복 `--region`은 기존 List/Get API를 선택한 리전·컴파트먼트 조합에서 각각 호출한다. 새로운 IAM 작업이나 쓰기 권한을 추가하지 않는다. 각 조합의 기존 read/inspect 권한이 필요하고, 권한 부족/실패/0건은 원래 region·compartment·service/API coverage로 보존한다. 자동 정책 변경과 범위 확대는 없다.

@@ -101,7 +101,7 @@ class NLBResolutionTests(unittest.TestCase):
         s=self.snapshot();bs=next(r for r in s['resources'] if r['kind']=='backend_set');bs['backends'][0].pop('target_id')
         display=prepare_display(s);nodes,edges=diagram_graph(display)
         self.assertEqual(sum(r['kind']=='backend_endpoint' for r in nodes.values()),1)
-        validate(render(display,detail_pages=True),display)
+        validate(render(display),display)
 
     def test_annotation_ip_is_local_only_and_native_owner_is_enforced(self):
         from oci_lenz.architecture import make_scene

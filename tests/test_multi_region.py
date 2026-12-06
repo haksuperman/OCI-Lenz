@@ -120,8 +120,8 @@ class MultiRegionTests(unittest.TestCase):
         xml=render(prepare_display(s));validate(xml,prepare_display(s))
         self.assertEqual(len(E.fromstring(xml).findall(".//mxCell[@ociExternalRegion='1']")),1)
 
-    def test_regional_vpn_parents_detail_pages_redaction_and_replay(self):
-        s=prepare_display(multi('fastconnect'));xml=render(s,detail_pages=True);validate(xml,s)
+    def test_regional_vpn_parents_redaction_and_replay(self):
+        s=prepare_display(multi('fastconnect'));xml=render(s);validate(xml,s)
         scene=make_scene(s,view='overview');plan={'version':3,'overview':seed_plan(scene)}
         self.assertFalse(check_plan(scene,plan['overview']));self.assertEqual(render(s,plan),render(s,plan))
         redacted=prepare_display(multi('fastconnect'),redact=True);validate(render(redacted),redacted)

@@ -7,19 +7,16 @@ from oci_lenz.draw import validate
 
 
 class ReadabilityTests(unittest.TestCase):
-    def test_overview_has_independent_ai_scene_and_preserves_full_detail(self):
+    def test_overview_hides_technical_shapes_and_keeps_native_evidence(self):
         s=prepare_display(sample())
-        overview=make_scene(s,view='overview');detail=make_scene(s)
+        overview=make_scene(s)
         self.assertFalse(any(r['kind'] in ('route','nsg','vnic') for r in overview['items'].values()))
-        self.assertTrue(any(r['kind']=='vnic' for r in detail['items'].values()))
-        plan={'version':3,'overview':seed_plan(overview),'detail':seed_plan(detail)}
-        xml=apply_design(s,plan,detail_pages=True);validate(xml,s)
+        plan={'version':3,'overview':seed_plan(overview)}
+        xml=apply_design(s,plan);validate(xml,s)
         doc=E.fromstring(xml)
         summary={c.get('id'):c for c in doc.find('diagram').iter('mxCell')}
-        details={c.get('id'):c for c in doc.findall('diagram')[1].iter('mxCell')}
         for key in ('vnic','app-nsg','private-rt'):
             self.assertEqual(summary[key].get('visible'),'0')
-            self.assertNotEqual(details[key].get('visible'),'0')
         self.assertTrue(set(graph(s)[0])<=set(summary))
 
     def test_default_output_has_one_architecture_canvas_and_information_appendix(self):

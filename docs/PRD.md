@@ -1,8 +1,10 @@
-# OCI-Lenz requirements
+# OCI-Lenz 요구사항
+
+**한국어** · [English](en/PRD.md)
 
 OCI 테넌시의 읽기 전용 인벤토리에서 편집 가능한 Draw.io와 공유용 PNG를 생성한다.
 
-첫 버전: 전체 환경을 담은 아키텍처 한 페이지와 선택적인 VCN별 상세 페이지,
+전체 환경을 담은 아키텍처 한 페이지와 수집 정보 부록을 제공하며,
 VCN·Subnet·Compute·LB·Network Load Balancer(NLB)·Internet/NAT/Service Gateway,
 Route Table 목적지/다음 홉, NSG와 LB Backend Set 관계를 포함한다.
 Regional WAF는 Subnet 밖에서 API가 지정한 보호 대상 LB를 향해 연결한다.

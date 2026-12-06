@@ -1,10 +1,10 @@
 """Evidence-based diagram projection; the collected inventory remains unchanged."""
 import copy
-from .model import graph
+from .model import current_resources, graph
 
 
 def diagram_resources(snapshot):
-    return [r for r in snapshot['resources'] if r['kind']!='drg_attachment']
+    return [r for r in current_resources(snapshot) if r['kind']!='drg_attachment']
 
 
 def diagram_graph(snapshot):
