@@ -50,11 +50,11 @@ class ScopeHeadingTests(unittest.TestCase):
         self.assertLess(float(heading.get('y'))+float(heading.get('height')),float(region.get('y')))
         self.assertIn('Synthetic Project',root.find("mxCell[@id='notice']").get('value'))
 
-    def test_whole_environment_png_is_architecture_png(self):
+    def test_whole_environment_png_uses_drawio_stem(self):
         with tempfile.TemporaryDirectory() as tmp:
-            source=Path(tmp)/'architecture.drawio';source.write_text(render(prepare_display(self.snapshot()),style='architecture'))
+            source=Path(tmp)/'Synthetic-Tenancy_architecture_20261209.drawio';source.write_text(render(prepare_display(self.snapshot()),style='architecture'))
             def write_png(cmd,**kwargs):Path(cmd[cmd.index('-o')+1]).write_bytes(b'\x89PNG\r\n\x1a\n')
             with patch('oci_lenz.draw.find_drawio',return_value='synthetic-drawio'),patch('oci_lenz.draw.subprocess.run',side_effect=write_png):
                 files=export(source)
-            self.assertEqual([p.name for p in files],['architecture.png','information-index.png'])
+            self.assertEqual([p.name for p in files],['Synthetic-Tenancy_architecture_20261209.png','information-index.png'])
             self.assertFalse((Path(tmp)/'region.png').exists())

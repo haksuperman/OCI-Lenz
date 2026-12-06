@@ -47,13 +47,13 @@ class ApplicationServicesTests(unittest.TestCase):
             e=next(e for e in edges if (e['source'],e['target'],e['kind'])==(source,target,kind));self.assertTrue(e['evidence'])
         self.assertFalse(any(e['source']=='instance' and e['target'] in ('mt','fs') for e in edges))
     def test_native_labels_icons_actual_parents_redaction_and_replay(self):
-        s,_=self.collect();original=copy.deepcopy(s);d=prepare_display(s);xml=render(d,detail_pages=True);validate(xml,d)
+        s,_=self.collect();original=copy.deepcopy(s);d=prepare_display(s);xml=render(d);validate(xml,d)
         cells={c.get('id'):c for c in E.fromstring(xml).find('diagram/mxGraphModel/root')}
         for key in ('mt','export','app','fn','gateway','api-deploy'):self.assertEqual(cells[key].get('parent'),'s')
         self.assertTrue(cells['fs'].get('parent').startswith('layout-compartment-'))
         for key in ('fs','mt','app','fn','gateway'):self.assertIn(key+'-icon',cells)
         self.assertEqual(ICONS['file_system'],10);self.assertEqual(ICONS['api_gateway'],79);self.assertEqual(ICONS['function'],2)
-        self.assertNotIn('layout-osn',cells);self.assertEqual(render(d,detail_pages=True),xml);self.assertEqual(s,original)
+        self.assertNotIn('layout-osn',cells);self.assertEqual(render(d),xml);self.assertEqual(s,original)
         redacted=render(prepare_display(s,redact=True));self.assertNotIn('Synthetic Function',redacted);self.assertNotIn('10.0.0.91',redacted)
     def test_denied_and_empty_services_are_distinct_and_other_services_survive(self):
         for api in ('fss_list_file_systems','fss_list_mount_targets','fss_list_exports','functions_list_applications','functions_list_functions','apigw_list_gateways','apideploy_list_deployments'):

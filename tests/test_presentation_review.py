@@ -157,5 +157,5 @@ class PresentationReviewTests(unittest.TestCase):
             groups=root/'groups.json';groups.write_text(json.dumps({'groups':[{'label':'Synthetic service','vcn_ids':['demo-1-vcn','demo-2-vcn']}]}))
             args=['oci-lenz','draw','--snapshot',str(snapshot),'--groups',str(groups),'--output',str(root/'out'),'--no-ai','--no-png']
             with patch.object(sys,'argv',args),redirect_stdout(io.StringIO()):main()
-            doc=E.parse(root/'out/architecture.drawio').getroot()
+            doc=E.parse(next((root/'out').glob('*.drawio'))).getroot()
             self.assertEqual(doc.find("diagram/mxGraphModel/root/mxCell[@id='layout-service-0']").get('value'),'Synthetic service')

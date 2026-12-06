@@ -27,7 +27,7 @@ class SkillInputTests(unittest.TestCase):
             self.assertIn('Codex layout timed out',err.getvalue())
             self.assertIn('--skill-timeout 900',err.getvalue())
             export.assert_not_called()
-            self.assertFalse((root/'out/architecture.drawio').exists())
+            self.assertFalse(any((root/'out').glob('*.drawio')))
 
     def test_png_timeout_cli_keeps_xml_and_redacts_child_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -40,7 +40,7 @@ class SkillInputTests(unittest.TestCase):
             self.assertEqual(caught.exception.code,1)
             self.assertIn('PNG export timed out',err.getvalue())
             self.assertNotIn(secret,err.getvalue())
-            self.assertTrue((root/'out/architecture.drawio').exists())
+            self.assertEqual(len(list((root/'out').glob('*.drawio'))),1)
 
     def test_nonpositive_timeout_rejected_before_generation(self):
         for value in ('0','-1'):

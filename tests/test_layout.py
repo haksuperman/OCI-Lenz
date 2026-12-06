@@ -64,10 +64,10 @@ class ReferenceLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(E.tostring(doc, encoding='unicode'), snapshot)
 
-    def test_detail_page_cannot_drop_relationships(self):
+    def test_architecture_cannot_drop_relationships(self):
         snapshot = sample()
-        doc = E.fromstring(render(snapshot,detail_pages=True))
-        root = doc.findall('diagram')[1].find('mxGraphModel/root')
+        doc = E.fromstring(render(snapshot))
+        root = doc.find('diagram/mxGraphModel/root')
         edge = next(c for c in root if c.get('edge') == '1')
         root.remove(edge)
         with self.assertRaises(ValueError):

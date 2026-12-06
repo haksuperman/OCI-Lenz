@@ -73,6 +73,12 @@ def _sample(scenario):
         r('compute','compute'),r('vnic','vnic',instance_id='compute',subnet_id='private',vcn_id='vcn',private_ips=['10.0.1.10'],nsg_ids=['app-nsg'])]}
 
 
+def current_resources(snapshot):
+    from .edge_waf import DELETED_STATE
+    return [resource for resource in snapshot['resources']
+            if not (resource['kind'] == 'edge_waf' and resource.get('lifecycle_state') == DELETED_STATE)]
+
+
 def graph(snapshot):
     from .database_services import MODELS,REFERENCES
     from .load_balancers import subnet_ids,match_backend_ip
@@ -80,7 +86,7 @@ def graph(snapshot):
     from .application_services import NETWORK_EVIDENCE,api_backend_targets
     EVIDENCE={**EVIDENCE,**NETWORK_EVIDENCE}
     EVIDENCE['oke_cluster']={field:'Cluster'+suffix for field,suffix in [('vcn_id','.vcn_id'),('subnet_id','.endpoint_config.subnet_id'),('nsg_ids','.endpoint_config.nsg_ids[]')]}
-    resources = snapshot['resources']
+    resources = current_resources(snapshot)
     nodes={r['id']:dict(r) for r in resources}
     if len(nodes)!=len(resources): raise ValueError('duplicate resource IDs')
     edges=[]

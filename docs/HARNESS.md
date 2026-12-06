@@ -1,6 +1,9 @@
 # Codex Harness
 
-## Workflow
+**한국어** · [English](en/HARNESS.md)
+
+<a name="workflow"></a>
+## 작업 순서
 1. `AGENTS.md`와 docs의 PRD, ARCHITECTURE, ADR을 읽는다.
 2. 작업을 한 모듈씩 나누고 사용자 요구사항과 완료 조건을 구체화한다.
 3. `phases/index.json`, `phases/<phase>/index.json`, `stepN.md`를 작성한다.
@@ -15,7 +18,8 @@
 phase를 현재 작업 지시로 재실행하지 않고 새 변경에는 새 phase를 작성한다.
 현재 동작은 PRD·ARCHITECTURE·USAGE와 최신 테스트를 기준으로 확인한다.
 
-## Index format
+<a name="index-format"></a>
+## 인덱스 형식
 ```json
 {
   "project": "OCI-Lenz",
@@ -37,7 +41,8 @@ AC는 신뢰된 저장소 코드로서 **부모 프로세스의 권한**으로 �
 Step 번호는 0부터 연속이어야 하고 AC는 비어 있을 수 없다.
 상위 인덱스는 `{"phases":[{"dir":"example-phase","status":"pending"}]}` 형식이다.
 
-## Execution
+<a name="execution"></a>
+## 실행
 ```sh
 python3 scripts/execute.py 0-harness-check --check
 python3 scripts/execute.py 0-harness-check --timeout 1800
@@ -59,7 +64,8 @@ blocked는 재시도하지 않는다. 종료 코드는 성공 0, 실패 1, block
 status enum만 허용하고 호출 종료 시 삭제한다. Codex 자체나 실행한 도구의 모든 저장
 동작까지 이 하네스가 통제하지는 않으므로 비밀정보를 프롬프트에 넣지 않는다.
 
-## Recovery
+<a name="recovery"></a>
+## 복구
 실패 원인을 로컬에서 확인·수정한 후 해당 step status를 pending으로 바꾸고
 error_message/blocked_reason 및 이전 완료 타임스탬프를 제거해 재실행한다.
 프로세스 강제 종료 후 `.executor.lock`이 남으면 실행 중인 프로세스가 없는지 확인한 뒤 제거한다.
@@ -67,7 +73,8 @@ error_message/blocked_reason 및 이전 완료 타임스탬프를 제거해 재�
 
 실제 OCI 접근이 없는 동안에는 synthetic phase만 실행하고 live validation은 별도로 둔다.
 
-## References
+<a name="references"></a>
+## 참고 자료
 - https://learn.chatgpt.com/docs/non-interactive-mode
 - 실행 환경의 `codex exec --help`에서 sandbox, ephemeral, output-schema, stdin 지원 확인.
 

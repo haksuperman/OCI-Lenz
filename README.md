@@ -1,5 +1,7 @@
 # OCI-Lenz
 
+**한국어** · [English](README.en.md)
+
 OCI 테넌시에 배포된 리소스를 읽기 전용으로 조회하고, **Codex Draw.io 스킬과 Oracle 공식 OCI 아이콘**으로 편집 가능한 Draw.io 다이어그램과 PNG를 생성합니다. 아키텍처 예시 사진을 함께 전달해 배치·표현의 기준으로 사용할 수 있습니다.
 
 ```text
@@ -7,9 +9,156 @@ OCI 테넌시에 배포된 리소스를 읽기 전용으로 조회하고, **Code
                                       ↓
            AI + Draw.io 스킬 지침 + 참고 이미지 → 배치 JSON
                                       ↓
-           Python 생성기 + Oracle 공식 아이콘 → architecture.drawio
+           Python 생성기 + Oracle 공식 아이콘 → 테넌시명_architecture_YYYYMMDD.drawio
                                       ↓
-           Draw.io Desktop 내보내기 명령 → architecture.png
+           Draw.io Desktop 내보내기 명령 → 테넌시명_architecture_YYYYMMDD.png
+```
+
+## 1. 설치
+
+새 PC에 Git과 Python 3.10 이상이 필요합니다. 공식 OCI 아이콘, 기본 참고 이미지, Draw.io 스킬은 저장소에 포함되어 있습니다. PNG를 만들려면 Draw.io Desktop을 설치하세요. [Draw.io Desktop 다운로드](https://github.com/jgraph/drawio-desktop/releases)
+
+macOS·Linux 터미널에서 실행합니다. `python3 --version`이 3.10 미만이면 지원 버전을 설치하고, 해당 실행 파일로 가상환경을 만드세요. 예를 들어 Python 3.12를 설치했다면 `python3.12 -m venv .venv`를 사용합니다.
+
+```sh
+git clone https://github.com/haksuperman/OCI-Lenz.git
+cd OCI-Lenz
+
+python3 --version
+python3 -m venv .venv
+. .venv/bin/activate
+
+python -m pip install .
+python -m pip check
+```
+
+새 터미널을 열면 저장소 루트에서 `. .venv/bin/activate`를 다시 실행하세요. 코드를 수정하면서 실행하려면 `python -m pip install -e .`로 설치할 수 있습니다.
+
+Draw.io Desktop이 자동으로 발견되지 않으면 실행 파일 경로를 `DRAWIO_BIN`으로 지정하세요. 화면이 없는 Linux에서 PNG를 만들려면 Xvfb가 필요합니다. [환경별 설치·진단 안내](docs/ONBOARDING.md)
+
+### Windows PowerShell에서 설치
+
+```powershell
+git clone https://github.com/haksuperman/OCI-Lenz.git
+Set-Location OCI-Lenz
+
+py -3 --version
+py -3 -m venv .venv
+
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\oci-lenz.exe --help
+```
+
+설치 후 PowerShell에서 가상 데이터의 Draw.io 파일을 생성하려면 아래 명령을 실행하세요. Windows의 PNG 내보내기는 별도 검증이 필요합니다. [검증된 환경](docs/ONBOARDING.md#지원-검증-범위)
+
+```powershell
+$sampleDir = Join-Path $HOME 'oci-lenz-work\sample'
+
+.\.venv\Scripts\oci-lenz.exe sample `
+  --output "$sampleDir\inventory"
+
+.\.venv\Scripts\oci-lenz.exe draw `
+  --snapshot "$sampleDir\inventory\snapshot.json" `
+  --output "$sampleDir\diagnostic" `
+  --no-ai `
+  --no-png
+```
+
+## 2. 가상 데이터로 첫 실행
+
+macOS·Linux에서 설치를 확인하는 단계입니다. OCI 프로필이나 AI 로그인 없이 `--no-ai`로 로컬 진단용 배치를 생성합니다.
+
+```sh
+sample_dir="$HOME/oci-lenz-work/sample"
+
+oci-lenz sample \
+  --output "$sample_dir/inventory"
+
+oci-lenz draw \
+  --snapshot "$sample_dir/inventory/snapshot.json" \
+  --output "$sample_dir/diagnostic" \
+  --no-ai
+```
+
+결과는 `$HOME/oci-lenz-work/sample/diagnostic/`에 생성됩니다. Draw.io Desktop 설치 전에는 `draw` 명령에 `--no-png`를 추가해 PNG 없이 `.drawio` 파일을 생성해 볼 수 있습니다.
+
+## 3. AI 배치 연결
+
+Codex를 사용하려면 Codex CLI를 설치한 뒤 본인 계정으로 로그인합니다. `--model`을 생략하면 로컬 Codex 설정을 사용합니다. [Codex 설치 및 AI 연결 안내](docs/ONBOARDING.md#3-본인-ai-연결과-진단)
+
+```sh
+codex login
+codex login status
+
+oci-lenz doctor \
+  --ai-provider codex
+
+oci-lenz draw \
+  --snapshot "$HOME/oci-lenz-work/sample/inventory/snapshot.json" \
+  --output "$HOME/oci-lenz-work/sample/ai-diagrams" \
+  --ai-provider codex
+```
+
+OpenAI API를 사용하려면 비밀 관리 도구로 `OPENAI_API_KEY`를 설정하고, 이미지·구조화 출력이 가능한 모델 이름으로 `YOUR_API_MODEL`을 바꾸세요. `doctor`는 사전 준비를 확인하며 OCI나 AI 모델을 호출하지 않습니다.
+
+```sh
+oci-lenz doctor \
+  --ai-provider openai \
+  --model YOUR_API_MODEL
+
+oci-lenz draw \
+  --snapshot "$HOME/oci-lenz-work/sample/inventory/snapshot.json" \
+  --output "$HOME/oci-lenz-work/sample/api-diagrams" \
+  --ai-provider openai \
+  --model YOUR_API_MODEL
+```
+
+## 4. 실제 OCI 환경 조회
+
+새 PC의 `~/.oci/config`에 본인의 읽기 전용 OCI API 서명 프로필을 준비하세요. 설정 파일을 다른 경로에 두었다면 `collect --config-file`로 지정할 수 있습니다. `READONLY`, `ap-seoul-1`, `COMPARTMENT_OCID`를 사용할 프로필 이름, 리전, 컴파트먼트 OCID로 바꾸세요. [OCI SDK 설정](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm) · [OCI 조회 권한](docs/IAM.md)
+
+아래 macOS·Linux 예제는 홈 디렉터리의 `oci-lenz-private/` 아래에 실행 시각이 붙은 새 폴더를 만듭니다. `collect`와 `draw`는 각각 `--output`이 필수이며, 같은 경로를 다시 지정하면 동일한 이름의 파일을 덮어쓸 수 있습니다.
+
+```sh
+(
+  set -e
+
+  private_root="$HOME/oci-lenz-private"
+  mkdir -p "$private_root"
+  run_dir=$(mktemp -d "$private_root/run-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+
+  oci-lenz collect \
+    --profile READONLY \
+    --region ap-seoul-1 \
+    --compartment-id COMPARTMENT_OCID \
+    --output "$run_dir/inventory"
+
+  oci-lenz draw \
+    --snapshot "$run_dir/inventory/snapshot.json" \
+    --output "$run_dir/diagrams"
+
+  printf '%s\n' "$run_dir"
+)
+```
+
+`inventory/`에서 `snapshot.json`과 `coverage.json`을, `diagrams/`에서 테넌시명과 생성 날짜가 붙은 `.drawio`와 `.png` 파일을 확인할 수 있습니다. 예제의 `draw`는 기본 Codex 연결을 사용합니다. OpenAI API를 사용 중이라면 `draw`에 3단계와 같은 `--ai-provider openai`와 `--model` 옵션을 추가하세요.
+
+여러 리전이나 컴파트먼트는 `--region` 또는 `--compartment-id`를 반복해 지정하세요. 지정한 조합만 조회하고, 중복 지정은 한 번만 처리합니다. `coverage.json`에서 실패와 성공 0건을 확인하세요. 실제 스냅샷·이미지·Draw.io 파일은 Git 저장소 밖에 보관하세요.
+
+## 배치 옵션
+
+기본 `draw`는 고객사 정보가 없는 참고 이미지를 AI에 제공합니다. 별도 참고 사진은 저장소 밖에 두고 `--references /path/to/sanitized-images`로 지정하세요. 여러 VCN을 서비스 단위로 묶으려면 `--groups`에 그룹 JSON을 지정하세요. 기본 그룹은 API 컴파트먼트와 확인된 관계를 사용합니다.
+
+PNG 생성 시 AI는 마스킹한 미리보기로 배치 품질을 검토합니다. 기본 수정 횟수는 최대 한 번이며, 코드가 연결선 교차·겹침·간격과 리소스 배치를 검증합니다. 측정된 문제가 남으면 `visual-review.json`에 검토 필요 상태가 기록됩니다. `--review-rounds 0`으로 시각 검토를 생략할 수 있습니다. [상세 배치 검증 안내](docs/USAGE.md#배치-품질과-반복-신규-생성-검증)
+
+저장된 배치는 추가 모델 호출 없이 재사용할 수 있습니다.
+
+```sh
+oci-lenz draw \
+  --snapshot "$HOME/oci-lenz-work/sample/inventory/snapshot.json" \
+  --reuse-layout "$HOME/oci-lenz-work/sample/ai-diagrams/skill-layout.json" \
+  --output "$HOME/oci-lenz-work/sample/replay"
 ```
 
 ## 다이어그램을 만드는 방식
@@ -31,69 +180,9 @@ AI가 최종 XML을 직접 작성하거나 Draw.io 앱 안에서 직접 그리�
 PNG 변환 중 Draw.io 앱이 실행되거나 창이 잠깐 보일 수 있습니다. 이는 Desktop 실행 파일의
 내보내기 기능을 호출하기 때문이며, 화면을 인식해 마우스·키보드로 그리는 자동화는 사용하지 않습니다.
 
-## 설치
-
-Python 3.10+, Git, Draw.io Desktop이 필요합니다. AI는 사용자 본인의 Codex CLI 로그인 또는 OpenAI API 연결을 사용합니다. 실제 OCI 조회에는 로컬에 준비한 읽기 전용 OCI SDK 프로필을 사용합니다. 고객사 OCI 인증정보를 앱에서 등록하거나 OAuth로 관리하지 않습니다.
-
-```sh
-git clone https://github.com/haksuperman/OCI-Lenz.git
-cd OCI-Lenz
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-```
-
-서버의 Draw.io 실행 경로는 `DRAWIO_BIN`으로 지정합니다. Linux의 화면 없는 환경에서는 Draw.io Desktop과 Xvfb가 필요합니다. 자세한 설치·의존성·진단 방법은 [사용 문서](docs/USAGE.md)를 참고하세요.
-
-처음 사용하는 경우 [설치·AI 연결·Agent 사용 안내](docs/ONBOARDING.md)를 따라 가상 데이터부터 확인하세요. `oci-lenz doctor`는 설치 자산·AI 연결 준비·Draw.io 상태를 확인하며 OCI를 조회하지 않습니다.
-
-## 가상 환경으로 실행
-
-```sh
-oci-lenz sample --output /tmp/oci-lenz-sample
-oci-lenz draw --snapshot /tmp/oci-lenz-sample/snapshot.json --output /tmp/oci-lenz-diagram
-```
-
-기본 `draw`는 AI가 전체 컨테이너·리소스 좌표와 연결선 경로를 설계합니다. 고객사 정보가 없는 기본 참고 이미지를 함께 보내며, 별도 사진은 `--references /path/to/sanitized-images`로 지정합니다. 앱은 공식 아이콘과 실제 이름·IP를 적용하고 겹침·경계·관계를 검증합니다. 잘못된 배치는 AI에 최대 두 번 수정 요청하며 실패를 고정 배치로 숨기지 않습니다. PNG는 동일 Draw.io 파일에서 내보내며 원본을 보존합니다.
-
-사용자별 AI 연결을 선택할 수 있습니다. API 키는 로컬 비밀 관리 도구를 통해 `OPENAI_API_KEY` 환경변수로 주입하고 저장소에 기록하지 않습니다.
-
-```sh
-codex login
-oci-lenz draw --snapshot /local/private-snapshot/snapshot.json \
-  --output /local/private-diagram --ai-provider codex --model YOUR_CODEX_MODEL
-# API 방식: 실행 환경에 OPENAI_API_KEY가 준비되어 있어야 합니다.
-oci-lenz draw --snapshot /local/private-snapshot/snapshot.json \
-  --output /local/private-diagram --ai-provider openai --model YOUR_API_MODEL
-```
-
-`--model`을 생략한 Codex 방식은 해당 사용자의 로컬 모델 설정을 사용합니다. 상세 주소가 많은 리소스는 구성도 카드와 전체 정보 부록으로 나누며, 실제 이름과 수집 정보는 부록에도 그대로 보존합니다.
-
-서비스 단위로 여러 VCN을 묶으려면 저장소 밖의 그룹 JSON을 `--groups`로 지정합니다. 그룹을 지정하지 않으면 API Compartment와 확인된 연결 관계를 사용합니다. 리소스 이름만 보고 업무 소유 관계를 추측하지 않습니다.
-
-새 PNG 생성은 익명화된 배치 미리보기를 AI가 검토하고, 기본 최대 한 번의 수정과 채택한 수정본의 최종 확인을 거칩니다. 코드가 교차·겹침·간격·컨테이너 내부 여백·카드 크기·정렬을 평가하며, 점수가 개선되고 교차·침범 등이 늘지 않은 수정본만 채택합니다. 측정된 문제가 남으면 AI 판단과 별개로 검토 필요로 기록합니다. 실제 이름·IP가 표시된 고객사 PNG는 자동 업로드하지 않습니다. `visual-review.json`에서 검토 결과와 수정본 채택 이유를, `validation.json`에서 최종 품질 수치를 확인할 수 있습니다. `--review-rounds 0`으로 AI 검토를 끌 수 있으며 저장된 배치 재사용도 추가 모델 호출 없이 동작합니다. 반복 신규 생성 검증은 [사용 문서](docs/USAGE.md#배치-품질과-반복-신규-생성-검증)를 참고하세요.
-
-모델 호출 없이 저장된 배치를 재사용할 수 있습니다.
-
-```sh
-oci-lenz draw --snapshot /tmp/oci-lenz-sample/snapshot.json \
-  --reuse-layout /tmp/oci-lenz-diagram/skill-layout.json --output /tmp/oci-lenz-repeat
-```
-
-## 실제 OCI 환경 조회
-
-```sh
-oci-lenz collect --profile READONLY --region REGION \
-  --compartment-id COMPARTMENT_OCID --output /local/private-snapshot
-oci-lenz draw --snapshot /local/private-snapshot/snapshot.json \
-  --references /local/reference-images --output /local/private-diagram
-```
-
-조회 범위는 리전과 컴파트먼트로 지정하며, 지정한 컴파트먼트의 지원 대상 리소스를 VCN 필터 없이 수집합니다. 여러 컴파트먼트는 `--compartment-id`를 반복해 지정합니다. `--config-file`로 로컬 프로필 파일 경로를 선택할 수 있습니다. 키·암호는 SDK가 로컬 프로필에서 참조하고 AI 입력으로 전달하지 않습니다. 고객사마다 프로필·조회 범위·출력 디렉터리를 분리합니다. IAM 정책 변경은 수행하지 않습니다. API별 권한은 [IAM 문서](docs/IAM.md)에 정리했습니다.
-
 ## 표시 범위와 결과
 
-선택한 리전·컴파트먼트의 지원 대상 리소스를 하나의 아키텍처 페이지에 표시합니다. VCN·Subnet 경계는 유지하며, VCN별 상세 페이지는 `--detail-pages`로 추가할 수 있습니다.
+선택한 리전·컴파트먼트의 지원 대상 리소스를 하나의 아키텍처 페이지에 표시합니다. 여러 리전은 각각의 리전 프레임으로 구분하며, 같은 컴파트먼트가 여러 리전에 걸쳐 있을 수 있습니다. VCN과 Subnet 경계는 같은 구성도에 표시하고, 수집 정보는 편집 가능한 정보 부록에 담습니다.
 
 ### OCI 서비스별 지원 범위
 
@@ -111,15 +200,17 @@ OCI 콘솔 대분류별로 구현된 서비스를 정리했습니다.
 
 ### 생성 파일
 
+구성도는 `<테넌시명>_architecture_<YYYYMMDD>`를 공통 파일명으로 사용합니다. 예를 들어 `example-tenancy_architecture_20261209.drawio`와 `example-tenancy_architecture_20261209.png`가 짝을 이룹니다. 날짜는 실행한 PC의 현지 날짜이며, 파일명에 쓸 수 없는 문자는 `_`로 바꿉니다. 이름을 조회하지 못하면 `unknown-tenancy`, `--redact`를 지정하면 `redacted-tenancy`를 사용합니다.
+
 | 파일 | 내용 |
 | --- | --- |
-| `architecture.drawio` | 리소스·라벨·연결선을 편집할 수 있는 원본 |
-| `architecture.png` | 전체 아키텍처 이미지 |
+| `snapshot.json` | 수집된 리소스와 관계 스냅샷 |
+| `<테넌시명>_architecture_<YYYYMMDD>.drawio` | 리소스·라벨·연결선을 편집할 수 있는 원본 |
+| `<테넌시명>_architecture_<YYYYMMDD>.png` | 전체 아키텍처 이미지 |
 | `information-index.png` | 수집 정보 부록 |
 | `coverage.json` | 서비스/API별 조회 상태와 건수 |
-| `skill-layout.json` | AI 배치 좌표와 경로; `--reuse-layout`으로 재사용 |
+| `skill-layout.json` | `--reuse-layout`으로 재사용할 수 있는 AI 배치 좌표와 경로 |
 | `validation.json` · `visual-review.json` | 관계·배치 품질 검증과 AI 시각 검토 결과 |
-| `vcn-N.png` | `--detail-pages`를 지정한 경우의 VCN별 상세 이미지 |
 
 서비스별 상세 범위와 권한은 [사용 문서](docs/USAGE.md)와 [IAM 문서](docs/IAM.md)를 참고하세요. 버킷·컨테이너 이미지·파일의 콘텐츠, 실행 변수, VPN 공유 비밀·장비 설정은 수집하지 않습니다.
 
@@ -132,7 +223,7 @@ OCI 콘솔 대분류별로 구현된 서비스를 정리했습니다.
 ## 개발 문서
 
 - [개발 및 테스트](CONTRIBUTING.md)
-- [설치·실행·제약사항](docs/USAGE.md)
+- [설치·실행·제약사항](docs/USAGE.md) · [새 PC 첫 실행](docs/ONBOARDING.md) · [OCI 조회 권한](docs/IAM.md)
 - [스킬 선정·출처](docs/SKILLS.md)
 - [공식 아이콘 출처·매핑](assets/oci/SOURCE.md)
 - [요구사항](docs/PRD.md) · [아키텍처](docs/ARCHITECTURE.md) · [설계 결정](docs/ADR.md)

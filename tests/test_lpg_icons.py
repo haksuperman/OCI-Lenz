@@ -68,7 +68,7 @@ class LpgIconTests(unittest.TestCase):
         self.assertNotIn('Local Peering',str(make_scene(s,view='overview')['request']))
 
     def test_local_label_does_not_change_rpc_or_allow_label_tampering(self):
-        s=prepare_display(sample('network-peering'));xml=render(s,detail_pages=True);validate(xml,s)
+        s=prepare_display(sample('network-peering'));xml=render(s);validate(xml,s)
         doc=E.fromstring(xml)
         for root in doc.findall('diagram/mxGraphModel/root'):
             for c in root:

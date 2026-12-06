@@ -1,0 +1,26 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "81-readme-fresh-install",
+  "steps": [
+    {
+      "step": 0,
+      "name": "document-fresh-install",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_onboarding",
+          "-v"
+        ],
+        [
+          "python3",
+          "scripts/execute.py",
+          "0-harness-check",
+          "--check"
+        ]
+      ]
+    }
+  ]
+}

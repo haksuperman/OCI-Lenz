@@ -24,7 +24,7 @@ class DisplayTests(unittest.TestCase):
                 argv=['oci-lenz','draw','--snapshot',str(snapshot),'--output',str(out),'--no-ai','--no-png']
                 if redact:argv.append('--redact')
                 with patch.object(sys,'argv',argv),redirect_stdout(io.StringIO()):main()
-                xml=(out/'architecture.drawio').read_text()
+                xml=next(out.glob('*.drawio')).read_text(encoding='utf-8')
                 self.assertEqual('192.0.2.20' in xml,not redact)
                 self.assertEqual(json.loads((out/'validation.json').read_text())['redacted'],redact)
 

@@ -61,10 +61,10 @@ class TopologyMatrixTests(unittest.TestCase):
         self.assertNotIn('10.0.1.10',request)
         self.assertTrue(all(isinstance(i['header_height'],int) for i in scene['items'].values() if i['container']))
 
-    def test_detail_pages_keep_cross_compartment_and_unknown_relations(self):
+    def test_overview_keeps_cross_compartment_and_unknown_relations(self):
         for case in ('cross-compartment','unresolved'):
             with self.subTest(case=case):
-                s=prepare_display(sample(case));xml=apply_design(s,detail_pages=True)
+                s=prepare_display(sample(case));xml=apply_design(s)
                 validate(xml,s)
 
     def test_information_index_row_overlap_is_rejected(self):

@@ -64,14 +64,14 @@ class RegionalServicesTests(unittest.TestCase):
         self.assertTrue(ar['id'].startswith('bucket-summary:'));self.assertEqual(ar['name'],'Synthetic Bucket')
         self.assertNotIn('namespace',ar)
     def test_native_editable_icons_compartment_parent_and_exact_replay(self):
-        s,_=self.collect();before=copy.deepcopy(s);d=prepare_display(s);xml=render(d,detail_pages=True);validate(xml,d)
+        s,_=self.collect();before=copy.deepcopy(s);d=prepare_display(s);xml=render(d);validate(xml,d)
         cells={c.get('id'):c for c in E.fromstring(xml).find('diagram/mxGraphModel/root')}
         for key in ('bucket','registry','project','repo','build','deploy','environment'):
             self.assertEqual(cells[key].get('parent'),cells['v'].get('parent'))
             self.assertIn(key+'-icon',cells)
         self.assertNotIn('layout-osn',cells)
         self.assertEqual(ICONS['object_storage_bucket'],11);self.assertEqual(ICONS['container_repository'],75)
-        self.assertEqual(ICONS['devops_project'],85);self.assertEqual(render(d,detail_pages=True),xml)
+        self.assertEqual(ICONS['devops_project'],85);self.assertEqual(render(d),xml)
         self.assertEqual(s,before)
     def test_regional_only_and_bad_network_fields_do_not_create_network_links(self):
         s,_=self.collect();s['resources']=[r for r in s['resources'] if r['id'] in ('bucket','registry','project','repo','build','deploy','environment')]
@@ -89,7 +89,7 @@ class RegionalServicesTests(unittest.TestCase):
         s,_=self.collect()
         for r in s['resources']:
             if r['id']=='repo':r['compartment_id']='other'
-        d=prepare_display(s);xml=render(d,detail_pages=True);validate(xml,d)
+        d=prepare_display(s);xml=render(d);validate(xml,d)
         cells={c.get('id'):c for c in E.fromstring(xml).find('diagram/mxGraphModel/root')}
         self.assertNotEqual(cells['repo'].get('parent'),cells['project'].get('parent'))
         relation=next(e for e in graph(s)[1] if e['source']=='repo' and e['kind']=='project_id')

@@ -1,0 +1,31 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "79-multi-region-scope",
+  "steps": [
+    {
+      "step": 0,
+      "name": "explicit-multi-region-compartment-matrix",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_multi_region",
+          "tests.test_collection_scope",
+          "tests.test_remote_regions",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

@@ -4,12 +4,13 @@ from collections import Counter
 
 from .database_synthetic import CASES as DATABASE_CASES
 
-SCENARIOS=('remote-regions','oke','nlb-backends','application-services','file-storage','api-gateway','functions','goldengate','regional-services','regional-services-only','cache-nosql','nosql','nosql-only','managed-data','oci-cache','postgresql','opensearch','backend-status','edge-waf','regional-waf','network-load-balancer','long-names','dense','fanout','cross-compartment','unresolved','empty','network-peering','base-database','ipsec-vpn','drg-centered','fastconnect',*DATABASE_CASES)
+SCENARIOS=('multi-region','remote-regions','oke','nlb-backends','application-services','file-storage','api-gateway','functions','goldengate','regional-services','regional-services-only','cache-nosql','nosql','nosql-only','managed-data','oci-cache','postgresql','opensearch','backend-status','edge-waf','regional-waf','network-load-balancer','long-names','dense','fanout','cross-compartment','unresolved','empty','network-peering','base-database','ipsec-vpn','drg-centered','fastconnect',*DATABASE_CASES)
 
 
 def build_scenario(case):
     from .model import sample
     if case not in SCENARIOS:raise ValueError('unknown synthetic matrix case')
+    if case=='multi-region':return multi_region()
     s=sample('overview' if case in ('cross-compartment','network-peering') else 'basic')
     if case=='remote-regions':
         s['resources'].extend([{'id':'qa-drg','kind':'drg','name':'Synthetic DRG'},
@@ -185,3 +186,27 @@ def build_scenario(case):
     s['coverage']=[{'region':'sample-region','compartment':c,'service':k,'count':n,'status':'ok','source':'synthetic'} for (c,k),n in sorted(counts.items())]
     if not s['coverage']:s['coverage']=[{'region':'sample-region','compartment':'synthetic-compartment-1','service':'inventory','count':0,'status':'ok','source':'synthetic'}]
     return s
+
+
+def multi_region():
+    """Two selected regions, one global compartment, real configured RPC refs."""
+    from .model import sample
+    from .inventory_scope import merge
+    snapshots=[];selected=['ap-seoul-1','ap-tokyo-1']
+    for region,prefix,peer_region,peer in [('ap-seoul-1','seoul-','ap-tokyo-1','tokyo-rpc'),('ap-tokyo-1','tokyo-','ap-seoul-1','seoul-rpc')]:
+        s=sample();ids={r['id']:prefix+r['id'] for r in s['resources']}
+        def remap(v):
+            if isinstance(v,dict):return {k:(x if k=='kind' else remap(x)) for k,x in v.items()}
+            if isinstance(v,list):return [remap(x) for x in v]
+            return ids.get(v,v) if isinstance(v,str) else v
+        s['resources']=remap(s['resources'])
+        for r in s['resources']:r['compartment_id']='synthetic-compartment-1';r['name']='Synthetic '+prefix+r['name']
+        s['resources'].extend([
+            dict(id=prefix+'drg',kind='drg',name='Synthetic '+prefix+'DRG',compartment_id='synthetic-compartment-1'),
+            dict(id=prefix+'rpc',kind='rpc',name='Synthetic '+prefix+'RPC',compartment_id='synthetic-compartment-1',drg_id=prefix+'drg',peer_id=peer,peer_region_name=peer_region),
+            dict(id=prefix+'attachment',kind='drg_attachment',name='Synthetic attachment',compartment_id='synthetic-compartment-1',drg_id=prefix+'drg',network_id=prefix+'vcn',network_type='VCN')])
+        s['scope']['region']=region;s['scope']['compartments']=['synthetic-compartment-1'];s['scope']['compartment_names']={'synthetic-compartment-1':'Synthetic Compartment'}
+        for c in s['coverage']:c['region']=region;c['compartment']='synthetic-compartment-1'
+        s['coverage'].append(dict(region=region,compartment='synthetic-compartment-1',service='network',api='synthetic_peering',status='ok',count=3,source='synthetic'))
+        snapshots.append(s)
+    return merge(snapshots,selected,['synthetic-compartment-1'])

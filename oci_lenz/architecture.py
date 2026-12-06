@@ -35,35 +35,32 @@ def compact_snapshot(snapshot):
     return result
 
 
-def make_scene(snapshot,view='detail'):
-    if view not in ('detail','overview'):raise ValueError('unknown architecture view')
+def make_scene(snapshot,view='overview'):
+    if view!='overview':raise ValueError('Only the overview scene is supported')
     from .draw import build_document
     compact=compact_snapshot(snapshot)
-    doc=E.fromstring(build_document(compact,detail_pages=view=='detail'))
-    if view=='overview':
-        from .presentation import service_frames
-        service_frames(doc,snapshot)
+    doc=E.fromstring(build_document(compact))
+    from .presentation import service_frames
+    service_frames(doc,snapshot)
     root=doc.find('diagram/mxGraphModel/root')
     cells={c.get('id'):c for c in root}
     nodes,edges=graph(snapshot)
     compact_nodes,_=graph(compact)
-    hidden={k for k,r in nodes.items() if view=='overview' and (r['kind'] in ('vnic','route','nsg') or (r['kind']=='db_node' and nodes.get(node_owner(r),{}).get('kind') in DB_SYSTEMS))}
+    hidden={k for k,r in nodes.items() if (r['kind'] in ('vnic','route','nsg') or (r['kind']=='db_node' and nodes.get(node_owner(r),{}).get('kind') in DB_SYSTEMS))}
     backend_unknowns={e['target'] for e in edges if e['kind']=='backend' and nodes[e['target']]['kind']=='unknown'}
     hidden|={k for k in backend_unknowns if all(e['kind']=='backend' for e in edges if e['target']==k)}
     display_targets={}
-    if view=='overview':
-        for i,e in enumerate(edges):
-            if e['kind']=='backend' and e['target'] in hidden and nodes[e['target']]['kind']=='db_node':
-                target=node_owner(nodes[e['target']]);display_targets[i]=target
-                c=cells['edge-'+str(i)];c.set('ociEvidenceTarget',e['target']);c.set('target',target)
-                parents=[];p=cells[e['source']].get('parent')
-                while p in cells:parents.append(p);p=cells[p].get('parent')
-                parents.append('1');p=cells[target].get('parent')
-                while p not in parents:p=cells[p].get('parent')
-                c.set('parent',p)
-    if view=='overview':
-        flow_nodes={key for e in edges if e['kind'] in OVERVIEW_EDGE_KINDS and e['source'] not in hidden and e['target'] not in hidden for key in (e['source'],e['target'])}
-        hidden|={k for k,r in nodes.items() if r['kind']=='unknown' and k not in flow_nodes}
+    for i,e in enumerate(edges):
+        if e['kind']=='backend' and e['target'] in hidden and nodes[e['target']]['kind']=='db_node':
+            target=node_owner(nodes[e['target']]);display_targets[i]=target
+            c=cells['edge-'+str(i)];c.set('ociEvidenceTarget',e['target']);c.set('target',target)
+            parents=[];p=cells[e['source']].get('parent')
+            while p in cells:parents.append(p);p=cells[p].get('parent')
+            parents.append('1');p=cells[target].get('parent')
+            while p not in parents:p=cells[p].get('parent')
+            c.set('parent',p)
+    flow_nodes={key for e in edges if e['kind'] in OVERVIEW_EDGE_KINDS and e['source'] not in hidden and e['target'] not in hidden for key in (e['source'],e['target'])}
+    hidden|={k for k,r in nodes.items() if r['kind']=='unknown' and k not in flow_nodes}
     for k in hidden:
         if k in cells:
             cells[k].set('visible','0')
@@ -74,7 +71,7 @@ def make_scene(snapshot,view='detail'):
     items={}
     for key in keys:
         c=cells[key];a=aliases[key]
-        kind=nodes[key]['kind'] if key in nodes else ('region' if key=='layout-region' else ('service_group' if key.startswith('layout-service-') else 'compartment'))
+        kind=nodes[key]['kind'] if key in nodes else ('region' if key=='layout-region' or key.startswith('layout-region-') else ('service_group' if key.startswith('layout-service-') else 'compartment'))
         if kind=='remote_region':kind='region'
         container=kind in ('vcn','subnet','ipsec','cross_connect_group','region','compartment','service_group')
         width=170
@@ -96,9 +93,10 @@ def make_scene(snapshot,view='detail'):
             items[a]['header_height']=header['header_height']
             items[a]['min_height']=max(64,header['header_height']+12)
         if nodes.get(key,{}).get('kind')=='remote_region':items[a]['external_reference']=True
+        if c.get('ociCollectedRegion')=='1':items[a]['collected_region']=True
         if kind in GATEWAY_KINDS and nodes.get(c.get('parent'),{}).get('kind')=='vcn' and nodes[key].get('vcn_id')==c.get('parent'):items[a]['boundary_side']='right'
         if kind=='subnet':items[a]['public']=bool(nodes[key].get('public'))
-        if kind=='service_group':items[a]['shared']=snapshot['presentation']['groups'][int(key.rsplit('-',1)[1])].get('role')=='shared'
+        if kind=='service_group':items[a]['shared']=snapshot['presentation']['groups'][int(key.split('-')[2])].get('role')=='shared'
     gateway_groups=[]
     for vcn in (k for k in keys if nodes.get(k,{}).get('kind')=='vcn'):
         members=[k for k in keys if nodes.get(k,{}).get('kind') in GATEWAY_KINDS and nodes[k].get('vcn_id')==vcn and items[aliases[k]]['parent']==aliases[vcn]]
@@ -125,6 +123,25 @@ def make_scene(snapshot,view='detail'):
 
 
 def seed_plan(scene):
+    collected=[k for k,v in scene['items'].items() if v.get('collected_region')]
+    if len(collected)>1:
+        # Diagnostic only: reuse the existing seed independently inside each
+        # observed region, then place complete frames beside one another.
+        roots=collected+[k for k,v in scene['items'].items() if not v['parent'] and k not in collected]
+        placements=[];cursor=20
+        for root in roots:
+            members=set()
+            for key in scene['items']:
+                parent=key
+                while parent in scene['items'] and parent!=root:parent=scene['items'][parent]['parent']
+                if parent==root:members.add(key)
+            regional_items = {key: item for key, item in scene['items'].items() if key in members}
+            sub={**scene,'region':root,'items':regional_items,'request':dict(scene['request'])}
+            sub['request']['network_groups']=[{**g,**{f:[k for k in g.get(f,[]) if k in members] for f in ('vcns','ipsec_members','remote_members','fastconnect_members')}} for g in scene['request'].get('network_groups',[]) if g.get('drg') in members and g['kind']=='drg']
+            part=seed_plan(sub)['placements'];left=min(p['x'] for p in part)
+            for p in part:p['x']+=cursor-left
+            placements.extend(part);cursor=max(p['x']+p['width'] for p in part)+96
+        return {'version':2,'scene_signature':scene['signature'],'placements':placements,'routes':[]}
     children={k:[] for k in scene['items']}
     for k,item in scene['items'].items():
         if item['parent'] in children:children[item['parent']].append(k)
@@ -239,12 +256,10 @@ def check_plan(scene,plan):
     return issues[:24]
 
 
-def apply_plan(snapshot,scene,plan,region_only=False):
+def apply_plan(snapshot,scene,plan):
     if plan.get('scene_signature')!=scene['signature']:raise ValueError('layout belongs to a different inventory or label footprint')
     if check_plan(scene,plan):raise ValueError('AI layout failed geometry validation')
     doc=E.fromstring(scene['xml']);doc.set('style','architecture')
-    if region_only:
-        for page in list(doc.findall('diagram'))[1:]:doc.remove(page)
     boxes={scene['keys'][p['id']]:p for p in plan['placements']}
     nodes,edges=graph(snapshot)
     compact_nodes=graph(compact_snapshot(snapshot))[0]
@@ -274,37 +289,10 @@ def apply_plan(snapshot,scene,plan,region_only=False):
                     ig=icon.find('mxGeometry');ig.set('x',str((p['width']-float(ig.get('width')))/2))
         from .gateway_boundary import decorate
         decorate(page.find('mxGraphModel/root'),nodes)
-        if page.get('id')!='region':
-            # Detail pages renumber compartment frames. Preserve the model's
-            # internal VCN layout and crop only the surrounding page frames.
-            right=24;bottom=100
-            for key,c in cells.items():
-                if not key.startswith('layout-compartment-'):continue
-                children=[v for k,v in cells.items() if v.get('parent')==key and k in nodes and nodes[k]['kind'] in ({'vcn','oke_cluster'} | REGIONAL_KINDS | APPLICATION_KINDS)]
-                if not children:continue
-                geometries=[v.find('mxGeometry') for v in children]
-                from .gateway_boundary import native_width
-                overflow={v.get('id'):native_width(v.get('id'),cells,nodes)-float(v.find('mxGeometry').get('width')) for v in children}
-                dx=min(float(g.get('x')) for g in geometries)-24
-                dy=min(float(g.get('y')) for g in geometries)-64
-                for g in geometries:g.set('x',str(float(g.get('x'))-dx));g.set('y',str(float(g.get('y'))-dy))
-                w=max(float(v.find('mxGeometry').get('x'))+float(v.find('mxGeometry').get('width'))+overflow[v.get('id')] for v in children)+24
-                h=max(float(g.get('y'))+float(g.get('height')) for g in geometries)+24
-                g=c.find('mxGeometry');g.set('x',str(right));g.set('y','64');g.set('width',str(w));g.set('height',str(h))
-                right+=w+24;bottom=max(bottom,h+88)
-            loose=[c for k,c in cells.items() if k in nodes and c.get('parent')=='layout-region']
-            if loose:
-                gs=[c.find('mxGeometry') for c in loose]
-                dx=min(float(g.get('x')) for g in gs)-24
-                dy=min(float(g.get('y')) for g in gs)-bottom
-                for g in gs:g.set('x',str(float(g.get('x'))-dx));g.set('y',str(float(g.get('y'))-dy))
-                right=max(right,max(float(g.get('x'))+float(g.get('width')) for g in gs)+24)
-                bottom=max(float(g.get('y'))+float(g.get('height')) for g in gs)+24
-            g=cells['layout-region'].find('mxGeometry');g.set('width',str(right));g.set('height',str(bottom))
         for i,e in enumerate(edges):
             c=cells.get('edge-'+str(i))
             if c is None:continue
-            if ((e['kind']=='backend' and nodes[e['target']]['kind']=='unknown') or cells[e['source']].get('visible')=='0' or cells[c.get('target')].get('visible')=='0' or (page.get('id')=='region' and e['kind'] not in OVERVIEW_EDGE_KINDS)):
+            if ((e['kind']=='backend' and nodes[e['target']]['kind']=='unknown') or cells[e['source']].get('visible')=='0' or cells[c.get('target')].get('visible')=='0' or e['kind'] not in OVERVIEW_EDGE_KINDS):
                 c.set('visible','0')
             if e['kind'] in ('route','route_table_id','nsg_ids'):
                 c.set('style',c.get('style')+'textOpacity=0;')
@@ -320,7 +308,7 @@ def apply_plan(snapshot,scene,plan,region_only=False):
                 g=c.find('mxGeometry');parent=boxes.get(c.get('parent'),{'x':0,'y':0})
                 array=E.SubElement(g,'Array',**{'as':'points'})
                 for point in route_map['e'+str(i)]:E.SubElement(array,'mxPoint',x=str(point['x']-parent['x']),y=str(point['y']-parent['y']))
-        cells['notice'].set('value','OCI-Lenz | Architecture\nResource names and observed IPs | Overview: LB/backend flow; VCN pages: network links; information index: complete data')
+        cells['notice'].set('value','OCI-Lenz | Architecture\nResource names and observed IPs | Overview: LB/backend flow; information index: complete data')
         from .oke_badges import decorate_pod_subnets
         decorate_pod_subnets(page.find('mxGraphModel/root'),nodes)
         from .vpn_presentation import decorate as decorate_vpn
@@ -331,7 +319,6 @@ def apply_plan(snapshot,scene,plan,region_only=False):
         apply_local_peering_labels(page.find('mxGraphModel/root'),nodes)
         from .vpn_labels import apply_vpn_labels
         apply_vpn_labels(page.find('mxGraphModel/root'),nodes)
-    if region_only:return E.tostring(doc,encoding='unicode')
     append_information_index(doc,snapshot,nodes)
     return E.tostring(doc,encoding='unicode')
 
@@ -358,21 +345,14 @@ def append_information_index(doc,snapshot,nodes):
         E.SubElement(c,'mxGeometry',x='30',y=str(y),width='1100',height=str(height),**{'as':'geometry'});y+=height+10
 
 
-def apply_design(snapshot,plan=None,detail_pages=False):
+def apply_design(snapshot,plan=None):
     if plan is not None and plan.get('version')!=3:
         raise LayoutFormatError('Only version-3 architecture layouts are supported; regenerate the layout.')
-    overview=make_scene(snapshot,view='overview')
+    overview=make_scene(snapshot)
     if plan is None:
         plan={'version':3,'overview':seed_plan(overview)}
-        if detail_pages:plan['detail']=seed_plan(make_scene(snapshot))
-    summary=E.fromstring(apply_plan(snapshot,overview,plan['overview'],region_only=True)).find('diagram')
-    if detail_pages:
-        doc=E.fromstring(apply_plan(snapshot,make_scene(snapshot),plan['detail']))
-        doc.remove(doc.find('diagram'));doc.insert(0,summary)
-    else:
-        doc=E.Element('mxfile',host='OCI-Lenz',style='architecture');doc.append(summary)
-        append_information_index(doc,snapshot,graph(snapshot)[0])
-    doc.set('pageMode','split' if detail_pages else 'single')
+    doc=E.fromstring(apply_plan(snapshot,overview,plan['overview']))
+    doc.set('pageMode','single')
     apply_scope_heading(doc,snapshot)
     apply_generation_notices(doc,plan)
     return E.tostring(doc,encoding='unicode')
@@ -397,7 +377,7 @@ def apply_scope_heading(doc,snapshot):
 
 def apply_generation_notices(doc,plan):
     """Local editable footer, outside model geometry and all OCI boundaries."""
-    ai=any(isinstance(view,dict) and view.get('provider') in ('codex','openai') for view in plan.values())
+    ai=plan['overview'].get('provider') in ('codex','openai')
     text=('AI를 활용해 생성한 구성도입니다.' if ai else '자동 생성된 구성도입니다.')
     text+=' 실제 OCI 리소스 및 설정과 대조·검증한 후 사용해 주세요.'
     for page in doc.findall('diagram'):

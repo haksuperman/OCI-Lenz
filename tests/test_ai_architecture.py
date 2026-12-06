@@ -32,13 +32,13 @@ class ArchitectureTests(unittest.TestCase):
         plan=seed_plan(self.scene);plan['scene_signature']='another-scene'
         with self.assertRaises(ValueError):apply_plan(self.s,self.scene,plan)
 
-    def test_many_compartments_retain_internal_vcn_geometry_in_detail_pages(self):
+    def test_many_compartments_retain_internal_vcn_geometry_in_overview(self):
         for scenario in ('overview','service-map'):
             s=prepare_display(sample(scenario));scene=make_scene(s)
             xml=apply_plan(s,scene,seed_plan(scene))
             validate(xml,s)
 
-    def test_detail_page_crop_keeps_unresolved_targets_inside_region(self):
+    def test_overview_keeps_unresolved_targets_inside_region(self):
         s=sample();s['resources']=[r for r in s['resources'] if r['id']!='nat']
         s=prepare_display(s);scene=make_scene(s)
         validate(apply_plan(s,scene,seed_plan(scene)),s)

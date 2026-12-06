@@ -1,16 +1,17 @@
 """Local operational labels; optional redaction is for sharing only."""
 import copy
 import textwrap
-from .model import graph
+from .model import current_resources, graph
 
 
 def scope_title(snapshot):
+    from .inventory_scope import regions
     scope=snapshot['scope'];redacted=snapshot.get('presentation',{}).get('redacted')
     tenancy='Hidden' if redacted else scope.get('tenancy_name') or '이름 미확인'
     names=scope.get('compartment_names',{})
     compartments=[('Compartment '+str(i+1)) if redacted else names.get(key) or ('이름 미확인 ('+str(i+1)+')')
                   for i,key in enumerate(scope.get('compartments',[]))]
-    return 'Tenancy: '+tenancy+'\nCompartment: '+(', '.join(compartments) or '이름 미확인')+' | Region: '+scope['region']
+    return 'Tenancy: '+tenancy+'\nCompartment: '+(', '.join(compartments) or '이름 미확인')+' | Region: '+', '.join(regions(snapshot))
 
 
 def resource_label(resource,width=22):
@@ -26,6 +27,7 @@ def network_label(resource,prefix):
 
 def prepare_display(snapshot,redact=False):
     result=copy.deepcopy(snapshot)
+    result['resources'] = current_resources(result)
     from .oke import annotate_networks
     annotate_networks(result['resources'])
     result.setdefault('presentation',{})['redacted']=redact
@@ -112,6 +114,8 @@ def prepare_display(snapshot,redact=False):
                 details.extend(str(net.get('network_type') or 'UNKNOWN')+': '+n[field] for n in net.get('nodes',[]) for field in ('ip','vip') if n.get(field))
             details.extend('SCAN: '+ip for scan in r.get('scans',[]) for ip in scan.get('ips',[]))
         if r['kind']=='edge_waf':
+            if r.get('observed_regions'):
+                details.append('Global Edge WAF | Observed in: '+', '.join(r['observed_regions']))
             details.append('Origin status: '+r.get('origin_status','unavailable'))
             details.extend('Origin '+o['key']+': '+(o.get('host') or '대상 미확인') for o in r.get('origins',[]))
         if r['kind']=='oke_cluster':

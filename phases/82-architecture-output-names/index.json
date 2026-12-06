@@ -1,0 +1,30 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "82-architecture-output-names",
+  "steps": [
+    {
+      "step": 0,
+      "name": "name-architecture-pair-and-remove-vcn-pages",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "tests.test_generation_paths",
+          "tests.test_scenario_runner",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ]
+      ]
+    }
+  ]
+}

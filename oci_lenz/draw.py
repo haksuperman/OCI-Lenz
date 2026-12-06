@@ -1,5 +1,6 @@
 """Draw.io skill helpers: official editable stencils, deterministic rendering, validation."""
-import base64,copy,json,os,shutil,subprocess,sys,urllib.parse,zlib
+import base64,copy,json,os,re,shutil,subprocess,sys,urllib.parse,zlib
+from datetime import date
 from pathlib import Path
 import xml.etree.ElementTree as E
 from functools import lru_cache
@@ -86,226 +87,250 @@ def icon_extent(kind):
     g=root.find("mxCell[@id='measure-icon']/mxGeometry")
     return float(g.get('width')),float(g.get('height'))
 
-def render(snapshot, layout=None, style='architecture',detail_pages=False):
+def architecture_filename(snapshot, *, redacted=False):
+    """Name the output pair using the local date and a portable tenancy name."""
+    name = snapshot['scope'].get('tenancy_name')
+    if redacted:
+        name = 'redacted-tenancy'
+    elif isinstance(name,str):
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(' .')
+        name = name.encode('utf-8')[:220].decode('utf-8', errors='ignore').rstrip(' .')
+        if re.fullmatch(r'(CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³])', name.split('.')[0], re.IGNORECASE):
+            name = '_' + name
+    else:
+        name = None
+    return f'{name or "unknown-tenancy"}_architecture_{date.today():%Y%m%d}.drawio'
+
+
+def render(snapshot, layout=None, style='architecture'):
     if style!='architecture':raise ValueError('Only architecture rendering is supported; regenerate legacy layouts.')
     from .architecture import apply_design
-    return apply_design(snapshot,layout,detail_pages=detail_pages)
+    return apply_design(snapshot,layout)
 
 
-def build_document(snapshot,detail_pages=False):
-    """Internal native XML scaffold, with optional VCN pages; not a layout API."""
+def build_document(snapshot):
+    """Build the editable whole-environment canvas."""
     nodes,edges=graph(snapshot); doc=E.Element('mxfile',host='OCI-Lenz')
-    pages=[('region','Region summary',set(nodes))]
-    if detail_pages:
-        for v in sorted((r for r in nodes.values() if r['kind']=='vcn'),key=lambda r:r['id']):
-            ids={v['id']}|{r['id'] for r in nodes.values() if r.get('vcn_id')==v['id']}
-            for _ in range(len(nodes)):
-                before=len(ids)
-                for e in edges:
-                    if e['target'] in ids: ids.add(e['source'])
-                if len(ids)==before: break
-            ids|={e['target'] for e in edges if e['source'] in ids}
-            pages.append((v['id'],v['name'],ids))
-    for page,title,ids in pages:
-        ids=set(ids)
-        # Optional network pages include whole observed VPN families.
-        for _ in range(len(nodes)):
-            before=len(ids)
-            for key,r in nodes.items():
-                owner=r.get('ipsec_id') if r['kind']=='ipsec_tunnel' else r.get('cross_connect_group_id')
-                parent_kind='ipsec' if r['kind']=='ipsec_tunnel' else 'cross_connect_group'
-                if r['kind'] in ('ipsec_tunnel','cross_connect') and nodes.get(owner,{}).get('kind')==parent_kind:
-                    if key in ids:ids.add(owner)
-                    if owner in ids:ids.add(key)
-            ids|={e['target'] for e in edges if e['kind']=='cpe_id' and e['source'] in ids and nodes[e['source']]['kind']=='ipsec'}
-            if len(ids)==before:break
-        ids|={nodes[k]['remote_region_id'] for k in list(ids) if nodes[k]['kind']=='remote_peer'}
-        diagram=E.SubElement(doc,'diagram',id=page,name=title)
-        root=E.SubElement(E.SubElement(diagram,'mxGraphModel',page='0',background='#ffffff'),'root')
-        E.SubElement(root,'mxCell',id='0');E.SubElement(root,'mxCell',id='1',parent='0')
-        parents={}; sizes={}; specs={}
-        ordered=sorted(ids)
-        subnets=[k for k in ordered if nodes[k]['kind']=='subnet']
-        vcns=[k for k in ordered if nodes[k]['kind']=='vcn']
-        children={s:[] for s in subnets}
-        for k in ordered:
-            r=nodes[k]; sub=r.get('subnet_id') or next(iter(r.get('subnet_ids',[])),None)
-            if r['kind'] in APPLICATION_KINDS:sub=primary_subnet(r,nodes)
-            if r['kind']=='oke_cluster':
-                from .oke import network_parent
-                anchor=network_parent(r,nodes)
-                sub=anchor if nodes.get(anchor,{}).get('kind')=='subnet' else None
-            if r['kind'] in REGIONAL_KINDS:sub=None
-            if r['kind']=='backend_endpoint':
-                owner=nodes.get(r.get('backend_set_id'),{});sub=next(iter(subnet_ids(nodes.get(owner.get('lb_id'),{}))),None)
-            if r['kind']=='backend_set':
-                sub=next(iter(subnet_ids(nodes.get(r.get('lb_id'),{}))),None)
-            if r['kind']=='compute':
-                sub=next((v.get('subnet_id') for v in sorted(nodes.values(),key=lambda n:(n.get('is_primary') is not True,n['id'])) if v.get('instance_id')==k),None)
-            if r['kind']=='db_node':
-                vnic=nodes.get(r.get('vnic_id'),{})
-                sub=vnic.get('subnet_id') or nodes.get(r.get('vm_cluster_id') or r.get('db_system_id'),{}).get('subnet_id')
-            if sub in children and r['kind'] not in ('vcn','subnet'): children[sub].append(k)
-        def setbox(k,label,x,y,w,h,parent,kind):
-            parents[k]=parent; sizes[k]=(w,h); specs[k]=(label,x,y,w,h,parent,kind)
-        cardheight=max([125]+[65+14*len(resource_label(r,width=30).splitlines()) for r in nodes.values()])
-        rowstep=cardheight+20
-        for sub,items in children.items():
-            maxx,maxy=600,230
-            for j,k in enumerate(items):
-                x,y=25+(j%3)*185,65+(j//3)*rowstep
-                setbox(k,resource_label(nodes[k],width=30),x,y,170,cardheight,sub,'card')
-                maxx=max(maxx,x+195);maxy=max(maxy,y+rowstep)
-            sizes[sub]=(maxx,maxy)
-        attached=set(k for items in children.values() for k in items)
-        extras={v:[] for v in vcns}; unplaced=[]
-        for k in ordered:
-            if k in attached or nodes[k]['kind'] in ('vcn','subnet'): continue
-            v=None if compartment_resource(nodes[k],nodes) else nodes[k].get('vcn_id')
-            if v in extras: extras[v].append(k)
-            else: unplaced.append(k)
-        # Pack siblings into shelves; each row grows to its tallest container.
-        def pack(items,columns,origin=(25,65),gap=25):
-            x0,y=origin; width=0
-            for start in range(0,len(items),columns):
-                row=items[start:start+columns];x=x0;rowheight=0
-                for k in row:
-                    w,h=sizes[k];yield k,x,y
-                    x+=w+gap;rowheight=max(rowheight,h)
-                width=max(width,x-gap);y+=rowheight+gap
-        for v in vcns:
-            subs=sorted((s for s in subnets if nodes[s].get('vcn_id')==v),key=lambda s:(not nodes[s].get('public',False),s))
-            width,bottom=650,65
-            for sub,x,y in pack(subs,2):
-                w,h=sizes[sub];r=nodes[sub]
-                setbox(sub,network_label(r,('Public' if r.get('public') else 'Private')+' Subnet / '),x,y,w,h,v,'subnet')
-                width=max(width,x+w+25);bottom=max(bottom,y+h+25)
-            for j,k in enumerate(extras[v]):
-                x,y=25+(j%5)*190,bottom+45+(j//5)*rowstep
-                setbox(k,resource_label(nodes[k],width=30),x,y,170,cardheight,v,'card')
-                width=max(width,x+195)
-            height=bottom+(45+((len(extras[v])+4)//5)*rowstep if extras[v] else 0)+25
-            sizes[v]=(width,height)
-        unplaced=[key for key in unplaced if nodes[key]['kind'] not in ('remote_region','remote_peer')]
-        # Only API compartment IDs determine compartment membership; display aliases.
-        compartments={}
-        for v in vcns: compartments.setdefault(nodes[v].get('compartment_id') or 'unspecified',[]).append(v)
-        regional={}
-        for key in unplaced:
-            if compartment_resource(nodes[key],nodes):
-                comp=nodes[key].get('compartment_id') or 'unspecified'
-                regional.setdefault(comp,[]).append(key);compartments.setdefault(comp,[])
-                sizes[key]=(170,cardheight)
-        unplaced=[key for key in unplaced if not compartment_resource(nodes[key],nodes)]
-        compkeys=[]
-        for i,(comp,vs) in enumerate(sorted(compartments.items())):
-            ck='layout-compartment-'+str(i);compkeys.append(ck);width,bottom=0,0
-            for v,x,y in pack(vs,1):
-                w,h=sizes[v];setbox(v,network_label(nodes[v],'VCN / '),x,y,w,h,ck,'vcn')
-                width=max(width,x+w+25);bottom=max(bottom,y+h+25)
-            for key,x,y in pack(regional.get(comp,[]),3,origin=(25,max(65,bottom))):
-                w,h=sizes[key];setbox(key,resource_label(nodes[key],width=30),x,y,w,h,ck,'card')
-                width=max(width,x+w+25);bottom=max(bottom,y+h+25)
-            sizes[ck]=(max(width,700),max(bottom,150))
-        region='layout-region';width,bottom=700,65
-        for ck,x,y in pack(compkeys,2):
-            comp=sorted(compartments)[compkeys.index(ck)]
+    from .inventory_scope import regions,region_frames,region_owners
+    scope_regions=regions(snapshot);scope_frames=region_frames(snapshot);owners=region_owners(snapshot,nodes,edges)
+    diagram=E.SubElement(doc,'diagram',id='region',name='Region summary')
+    root=E.SubElement(E.SubElement(diagram,'mxGraphModel',page='0',background='#ffffff'),'root')
+    E.SubElement(root,'mxCell',id='0');E.SubElement(root,'mxCell',id='1',parent='0')
+    parents={}; sizes={}; specs={}
+    ordered=sorted(nodes)
+    subnets=[k for k in ordered if nodes[k]['kind']=='subnet']
+    vcns=[k for k in ordered if nodes[k]['kind']=='vcn']
+    children={s:[] for s in subnets}
+    for k in ordered:
+        r=nodes[k]; sub=r.get('subnet_id') or next(iter(r.get('subnet_ids',[])),None)
+        if r['kind'] in APPLICATION_KINDS:sub=primary_subnet(r,nodes)
+        if r['kind']=='oke_cluster':
+            from .oke import network_parent
+            anchor=network_parent(r,nodes)
+            sub=anchor if nodes.get(anchor,{}).get('kind')=='subnet' else None
+        if r['kind'] in REGIONAL_KINDS:sub=None
+        if r['kind']=='backend_endpoint':
+            owner=nodes.get(r.get('backend_set_id'),{});sub=next(iter(subnet_ids(nodes.get(owner.get('lb_id'),{}))),None)
+        if r['kind']=='backend_set':
+            sub=next(iter(subnet_ids(nodes.get(r.get('lb_id'),{}))),None)
+        if r['kind']=='compute':
+            sub=next((v.get('subnet_id') for v in sorted(nodes.values(),key=lambda n:(n.get('is_primary') is not True,n['id'])) if v.get('instance_id')==k),None)
+        if r['kind']=='db_node':
+            vnic=nodes.get(r.get('vnic_id'),{})
+            sub=vnic.get('subnet_id') or nodes.get(r.get('vm_cluster_id') or r.get('db_system_id'),{}).get('subnet_id')
+        if sub in children and r['kind'] not in ('vcn','subnet'): children[sub].append(k)
+    def setbox(k,label,x,y,w,h,parent,kind):
+        parents[k]=parent; sizes[k]=(w,h); specs[k]=(label,x,y,w,h,parent,kind)
+    cardheight=max([125]+[65+14*len(resource_label(r,width=30).splitlines()) for r in nodes.values()])
+    rowstep=cardheight+20
+    for sub,items in children.items():
+        maxx,maxy=600,230
+        for j,k in enumerate(items):
+            x,y=25+(j%3)*185,65+(j//3)*rowstep
+            setbox(k,resource_label(nodes[k],width=30),x,y,170,cardheight,sub,'card')
+            maxx=max(maxx,x+195);maxy=max(maxy,y+rowstep)
+        sizes[sub]=(maxx,maxy)
+    attached=set(k for items in children.values() for k in items)
+    extras={v:[] for v in vcns}; unplaced=[]
+    for k in ordered:
+        if k in attached or nodes[k]['kind'] in ('vcn','subnet'): continue
+        v=None if compartment_resource(nodes[k],nodes) else nodes[k].get('vcn_id')
+        if v in extras: extras[v].append(k)
+        else: unplaced.append(k)
+    # Pack siblings into shelves; each row grows to its tallest container.
+    def pack(items,columns,origin=(25,65),gap=25):
+        x0,y=origin; width=0
+        for start in range(0,len(items),columns):
+            row=items[start:start+columns];x=x0;rowheight=0
+            for k in row:
+                w,h=sizes[k];yield k,x,y
+                x+=w+gap;rowheight=max(rowheight,h)
+            width=max(width,x-gap);y+=rowheight+gap
+    for v in vcns:
+        subs=sorted((s for s in subnets if nodes[s].get('vcn_id')==v),key=lambda s:(not nodes[s].get('public',False),s))
+        width,bottom=650,65
+        for sub,x,y in pack(subs,2):
+            w,h=sizes[sub];r=nodes[sub]
+            setbox(sub,network_label(r,('Public' if r.get('public') else 'Private')+' Subnet / '),x,y,w,h,v,'subnet')
+            width=max(width,x+w+25);bottom=max(bottom,y+h+25)
+        for j,k in enumerate(extras[v]):
+            x,y=25+(j%5)*190,bottom+45+(j//5)*rowstep
+            setbox(k,resource_label(nodes[k],width=30),x,y,170,cardheight,v,'card')
+            width=max(width,x+195)
+        height=bottom+(45+((len(extras[v])+4)//5)*rowstep if extras[v] else 0)+25
+        sizes[v]=(width,height)
+    unplaced=[key for key in unplaced if nodes[key]['kind'] not in ('remote_region','remote_peer')]
+    # Only API compartment IDs determine compartment membership; display aliases.
+    compartments={}
+    for v in vcns: compartments.setdefault((owners[v],nodes[v].get('compartment_id') or 'unspecified'),[]).append(v)
+    regional={}
+    for key in unplaced:
+        if compartment_resource(nodes[key],nodes):
+            comp=(owners[key],nodes[key].get('compartment_id') or 'unspecified')
+            regional.setdefault(comp,[]).append(key);compartments.setdefault(comp,[])
+            sizes[key]=(170,cardheight)
+    unplaced=[key for key in unplaced if not compartment_resource(nodes[key],nodes)]
+    compkeys=[]
+    for i,(comp,vs) in enumerate(sorted(compartments.items())):
+        ck='layout-compartment-'+str(i);compkeys.append(ck);width,bottom=0,0
+        for v,x,y in pack(vs,1):
+            w,h=sizes[v];setbox(v,network_label(nodes[v],'VCN / '),x,y,w,h,ck,'vcn')
+            width=max(width,x+w+25);bottom=max(bottom,y+h+25)
+        for key,x,y in pack(regional.get(comp,[]),3,origin=(25,max(65,bottom))):
+            w,h=sizes[key];setbox(key,resource_label(nodes[key],width=30),x,y,w,h,ck,'card')
+            width=max(width,x+w+25);bottom=max(bottom,y+h+25)
+        sizes[ck]=(max(width,700),max(bottom,150))
+    cursor=20
+    for region_name in scope_regions:
+        region=scope_frames[region_name];width,bottom=700,65
+        own_comps=[ck for ck in compkeys if sorted(compartments)[compkeys.index(ck)][0]==region_name]
+        for ck,x,y in pack(own_comps,2):
+            comp=sorted(compartments)[compkeys.index(ck)][1]
             known=snapshot['scope'].get('compartment_names',{}).get(comp)
             label=('Compartment / '+known) if known and not snapshot.get('presentation',{}).get('redacted') else 'Compartment '+str(compkeys.index(ck)+1)
             w,h=sizes[ck];setbox(ck,label,x,y,w,h,region,'compartment')
             width=max(width,x+w+25);bottom=max(bottom,y+h+25)
-        for j,k in enumerate(unplaced):
+        own_loose=[k for k in unplaced if owners.get(k)==region_name]
+        for j,k in enumerate(own_loose):
             x,y=25+(j%5)*190,bottom+45+(j//5)*rowstep
             setbox(k,resource_label(nodes[k],width=30),x,y,170,cardheight,region,'card')
             width=max(width,x+195)
-        # Subnets whose VCN is outside the scope remain explicit ungrouped containers.
+        # Subnets whose VCN is outside scope remain ungrouped in their
+        # observed region; they do not migrate to the first selected one.
         for sub in subnets:
-            if sub not in specs:
+            if sub not in specs and owners.get(sub)==region_name:
                 w,h=sizes[sub];setbox(sub,nodes[sub]['name']+' / Subnet',25,bottom,w,h,region,'subnet');bottom+=h+25
                 width=max(width,w+50)
-        height=bottom+(45+((len(unplaced)+4)//5)*rowstep if unplaced else 0)+25
-        setbox(region,'OCI Region / '+snapshot['scope']['region'],20,85,width,height,'1','region')
-        external_y=85
-        for key in sorted(k for k in ids if nodes[k]['kind']=='remote_region'):
-            members=sorted(k for k in ids if nodes[k].get('remote_region_id')==key)
-            for i,member in enumerate(members):
-                setbox(member,resource_label(nodes[member],width=30),24,64+i*rowstep,170,cardheight,key,'card')
-            eh=max(150,64+len(members)*rowstep)
-            setbox(key,nodes[key]['name'],width+116,external_y,250,eh,'1','region');external_y+=eh+24
-        for key in sorted(k for k in ids if nodes[k]['kind'] in ('ipsec','cross_connect_group')):
-            _,x,y,_,_,parent,_=specs[key];kind=nodes[key]['kind']
-            child_kind,field,prefix=('ipsec_tunnel','ipsec_id','IPSec VPN / ') if kind=='ipsec' else ('cross_connect','cross_connect_group_id','FastConnect group / ')
-            members=sorted(k for k in ids if nodes[k]['kind']==child_kind and nodes[k].get(field)==key)
-            for i,child in enumerate(members):
-                setbox(child,resource_label(nodes[child],width=30),24,64+i*rowstep,170,cardheight,key,'card')
-            setbox(key,network_label(nodes[key],prefix),x,y,220,max(64,64+len(members)*rowstep),parent,kind)
-        def depth(k):
-            d=0
-            while k in parents: d+=1;k=parents[k]
-            return d
-        for k in sorted(specs,key=lambda k:(depth(k),k)):
-            label,x,y,w,h,parent,kind=specs[k]
-            style='rounded=0;whiteSpace=wrap;html=0;fontSize=12;'
-            if kind=='card':style+='fillColor=none;strokeColor=none;verticalAlign=bottom;spacingBottom=8;'
-            elif kind=='ipsec':style+='rounded=0;fillColor=#F7F6F3;strokeColor=#697778;strokeWidth=0.8;dashed=1;dashPattern=2 3;verticalAlign=top;align=left;spacing=12;fontColor=#333333;fontStyle=1;'
-            elif kind=='cross_connect_group':style+='rounded=1;arcSize=8;fillColor=#F3F8FA;strokeColor=#8FAEBB;verticalAlign=top;align=left;spacing=12;fontColor=#213A44;fontStyle=1;'
-            elif kind in ('vcn','subnet'):style+='fillColor=none;strokeColor=#C66B3D;dashed=1;dashPattern=4 3;verticalAlign=top;align=left;spacing=12;fontColor=#A34E25;fontStyle=1;'
-            else:style+='fillColor=#F7F6F3;strokeColor=#C8C5C0;verticalAlign=top;align=left;spacing=12;fontStyle=1;'
-            c=E.SubElement(root,'mxCell',id=k,value=label,vertex='1',parent=parent,style=style)
-            E.SubElement(c,'mxGeometry',x=str(x),y=str(y),width=str(w),height=str(h),**{'as':'geometry'})
-            if nodes.get(k,{}).get('kind')=='remote_region':c.set('ociExternalRegion','1')
-            if kind=='ipsec':c.set('ociVPNContainer','1')
-            if kind=='cross_connect_group':c.set('ociCrossConnectGroup','1')
-            if kind=='card':icon(root,k,nodes[k]['kind'],58,10)
-        note=E.SubElement(root,'mxCell',id='notice',value=('OCI-Lenz | Synthetic architecture' if snapshot.get('coverage') and all(c.get('source')=='synthetic' for c in snapshot['coverage']) else 'OCI-Lenz | Architecture')+'\nConfigured relationships only — not traffic reachability. Dashed links: NSG / route table. 대상 미확인 = unresolved target.',vertex='1',parent='1',style='text;whiteSpace=wrap;fontSize=14;align=left;')
-        E.SubElement(note,'mxGeometry',x='20',y='10',width='1300',height='60',**{'as':'geometry'})
-        def common_parent(a,b):
-            ancestors=[];p=parents[a]
-            while p in parents: ancestors.append(p);p=parents[p]
-            ancestors.append('1');p=parents[b]
-            while p not in ancestors:p=parents[p]
-            return p
-        for i,e in enumerate(edges):
-            if e['source'] not in ids or e['target'] not in ids: continue
-            c=E.SubElement(root,'mxCell',id='edge-'+str(i),source=e['source'],target=e['target'],value=edge_label(e),edge='1',parent=common_parent(e['source'],e['target']),style='edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;fontSize=10;labelBackgroundColor=#F7F6F3;endArrow=block;strokeColor=#424242;')
-            c.set('ociRelationKind',e['kind'])
-            if e['kind']=='cpe_id':c.set('ociEvidence',e['evidence'])
-            if e.get('attachment_ids'):
-                c.set('ociAttachmentIds',json.dumps(e['attachment_ids'],separators=(',',':')))
-                c.set('ociEvidence',e['evidence'])
-            if e['kind']=='peer_id' and nodes[e['target']]['kind']=='remote_peer':c.set('style',c.get('style')+'dashed=1;')
-            if e['kind'] in ('vcn_id','subnet_id','instance_id') or (e['kind']=='subnet_ids' and nodes[e['source']].get('subnet_ids',[None])[0]==e['target']):
-                c.set('style',c.get('style')+'opacity=0;textOpacity=0;strokeOpacity=0;')
-            elif e['kind'] in ('nsg_ids','route_table_id'):
-                c.set('style',c.get('style')+'dashed=1;strokeColor=#748A96;')
-            label_x,label_y={'backend':(0,-18),'lb_id':(0,18),'route':(0.45,14),'nsg_ids':(0.65,-12),'route_table_id':(0.65,12)}.get(e['kind'],(0,0))
-            E.SubElement(c,'mxGeometry',x=str(label_x),y=str(label_y),relative='1',**{'as':'geometry'})
+        height=bottom+(45+((len(own_loose)+4)//5)*rowstep if own_loose else 0)+25
+        setbox(region,'OCI Region / '+region_name,cursor,85,width,height,'1','region')
+        cursor+=width+96
+    for j,k in enumerate(k for k in unplaced if owners.get(k) is None):
+        setbox(k,resource_label(nodes[k],width=30),cursor,85+j*rowstep,170,cardheight,'1','card')
+    external_y=85
+    for key in sorted(k for k in nodes if nodes[k]['kind']=='remote_region'):
+        members=sorted(k for k in nodes if nodes[k].get('remote_region_id')==key)
+        for i,member in enumerate(members):
+            setbox(member,resource_label(nodes[member],width=30),24,64+i*rowstep,170,cardheight,key,'card')
+        eh=max(150,64+len(members)*rowstep)
+        setbox(key,nodes[key]['name'],cursor,external_y,250,eh,'1','region');external_y+=eh+24
+    for key in sorted(k for k in nodes if nodes[k]['kind'] in ('ipsec','cross_connect_group')):
+        _,x,y,_,_,parent,_=specs[key];kind=nodes[key]['kind']
+        child_kind,field,prefix=('ipsec_tunnel','ipsec_id','IPSec VPN / ') if kind=='ipsec' else ('cross_connect','cross_connect_group_id','FastConnect group / ')
+        members=sorted(k for k in nodes if nodes[k]['kind']==child_kind and nodes[k].get(field)==key)
+        for i,child in enumerate(members):
+            setbox(child,resource_label(nodes[child],width=30),24,64+i*rowstep,170,cardheight,key,'card')
+        setbox(key,network_label(nodes[key],prefix),x,y,220,max(64,64+len(members)*rowstep),parent,kind)
+    def depth(k):
+        d=0
+        while k in parents: d+=1;k=parents[k]
+        return d
+    for k in sorted(specs,key=lambda k:(depth(k),k)):
+        label,x,y,w,h,parent,kind=specs[k]
+        style='rounded=0;whiteSpace=wrap;html=0;fontSize=12;'
+        if kind=='card':style+='fillColor=none;strokeColor=none;verticalAlign=bottom;spacingBottom=8;'
+        elif kind=='ipsec':style+='rounded=0;fillColor=#F7F6F3;strokeColor=#697778;strokeWidth=0.8;dashed=1;dashPattern=2 3;verticalAlign=top;align=left;spacing=12;fontColor=#333333;fontStyle=1;'
+        elif kind=='cross_connect_group':style+='rounded=1;arcSize=8;fillColor=#F3F8FA;strokeColor=#8FAEBB;verticalAlign=top;align=left;spacing=12;fontColor=#213A44;fontStyle=1;'
+        elif kind in ('vcn','subnet'):style+='fillColor=none;strokeColor=#C66B3D;dashed=1;dashPattern=4 3;verticalAlign=top;align=left;spacing=12;fontColor=#A34E25;fontStyle=1;'
+        else:style+='fillColor=#F7F6F3;strokeColor=#C8C5C0;verticalAlign=top;align=left;spacing=12;fontStyle=1;'
+        c=E.SubElement(root,'mxCell',id=k,value=label,vertex='1',parent=parent,style=style)
+        E.SubElement(c,'mxGeometry',x=str(x),y=str(y),width=str(w),height=str(h),**{'as':'geometry'})
+        if nodes.get(k,{}).get('kind')=='remote_region':c.set('ociExternalRegion','1')
+        if len(scope_regions)>1 and k in scope_frames.values():
+            c.set('ociCollectedRegion','1');c.set('ociRegionName',next(r for r,f in scope_frames.items() if f==k))
+        if kind=='ipsec':c.set('ociVPNContainer','1')
+        if kind=='cross_connect_group':c.set('ociCrossConnectGroup','1')
+        if kind=='card':icon(root,k,nodes[k]['kind'],58,10)
+    note=E.SubElement(root,'mxCell',id='notice',value=('OCI-Lenz | Synthetic architecture' if snapshot.get('coverage') and all(c.get('source')=='synthetic' for c in snapshot['coverage']) else 'OCI-Lenz | Architecture')+'\nConfigured relationships only — not traffic reachability. Dashed links: NSG / route table. 대상 미확인 = unresolved target.',vertex='1',parent='1',style='text;whiteSpace=wrap;fontSize=14;align=left;')
+    E.SubElement(note,'mxGeometry',x='20',y='10',width='1300',height='60',**{'as':'geometry'})
+    def common_parent(a,b):
+        ancestors=[];p=parents[a]
+        while p in parents: ancestors.append(p);p=parents[p]
+        ancestors.append('1');p=parents[b]
+        while p not in ancestors:p=parents[p]
+        return p
+    for i,e in enumerate(edges):
+        c=E.SubElement(root,'mxCell',id='edge-'+str(i),source=e['source'],target=e['target'],value=edge_label(e),edge='1',parent=common_parent(e['source'],e['target']),style='edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;fontSize=10;labelBackgroundColor=#F7F6F3;endArrow=block;strokeColor=#424242;')
+        c.set('ociRelationKind',e['kind'])
+        if e['kind']=='cpe_id':c.set('ociEvidence',e['evidence'])
+        if e.get('attachment_ids'):
+            c.set('ociAttachmentIds',json.dumps(e['attachment_ids'],separators=(',',':')))
+            c.set('ociEvidence',e['evidence'])
+        if e['kind']=='peer_id' and nodes[e['target']]['kind']=='remote_peer':c.set('style',c.get('style')+'dashed=1;')
+        if e['kind'] in ('vcn_id','subnet_id','instance_id') or (e['kind']=='subnet_ids' and nodes[e['source']].get('subnet_ids',[None])[0]==e['target']):
+            c.set('style',c.get('style')+'opacity=0;textOpacity=0;strokeOpacity=0;')
+        elif e['kind'] in ('nsg_ids','route_table_id'):
+            c.set('style',c.get('style')+'dashed=1;strokeColor=#748A96;')
+        label_x,label_y={'backend':(0,-18),'lb_id':(0,18),'route':(0.45,14),'nsg_ids':(0.65,-12),'route_table_id':(0.65,12)}.get(e['kind'],(0,0))
+        E.SubElement(c,'mxGeometry',x=str(label_x),y=str(label_y),relative='1',**{'as':'geometry'})
     return E.tostring(doc,encoding='unicode')
 
 def validate(xml,snapshot):
     doc=E.fromstring(xml); nodes,edges=graph(snapshot)
+    from .inventory_scope import regions,region_frames,region_owners,compartment_pairs
+    scope_regions=regions(snapshot);scope_frames=region_frames(snapshot);owners=region_owners(snapshot,nodes,edges)
     if doc.get('style')=='architecture':
         from .architecture import validate_architecture
         return validate_architecture(xml,snapshot)
-    if doc.get('pageMode','split') not in ('single','split'):raise ValueError('page mode')
-    page_count=1 if doc.get('pageMode')=='single' else 1+sum(r['kind']=='vcn' for r in nodes.values())
-    if len(doc.findall('diagram'))!=page_count: raise ValueError('page count')
+    if doc.get('pageMode','single')!='single':raise ValueError('page mode')
+    if [page.get('id') for page in doc.findall('diagram')]!=['region']:raise ValueError('page count or identity')
     for page in doc.findall('diagram'):
         cells=list(page.iter('mxCell')); ids={c.get('id') for c in cells}
         if len(ids)!=len(cells):raise ValueError('duplicate cell')
         vertices={c.get('id') for c in cells if c.get('vertex')=='1' and c.get('id')!='notice' and not any(c.get('id').startswith(k+'-i-') or c.get('id')==k+'-icon' for k in nodes)}
         present_owners=[k for k in vertices if k in nodes and (nodes[k]['kind']=='vcn' or compartment_resource(nodes[k],nodes))]
-        compartment_ids=sorted({nodes[k].get('compartment_id') or 'unspecified' for k in present_owners})
+        compartment_ids=compartment_pairs(snapshot,nodes,present_owners,owners)
         compartment_count=len(compartment_ids)
-        structural={'layout-region'}|{'layout-compartment-'+str(i) for i in range(compartment_count)}
-        structural|={'layout-service-'+str(i) for i in range(len(snapshot.get('presentation',{}).get('groups',[])))}
+        structural=set(scope_frames.values())|{'layout-compartment-'+str(i) for i in range(compartment_count)}
+        from .presentation import panels
+        group_panels=panels(snapshot)
+        structural|={g['id'] for g in group_panels}
         resource_cells=vertices-structural
         if not resource_cells<=set(nodes): raise ValueError('invented resource')
         cellmap={c.get('id'):c for c in cells}
+        if len(scope_regions)>1:
+            for region_name,frame in scope_frames.items():
+                c=cellmap.get(frame)
+                if c is None or c.get('parent')!='1' or c.get('ociRegionName')!=region_name or c.get('ociCollectedRegion')!='1':
+                    raise ValueError('collected region frame mismatch')
+            for rid,region_name in owners.items():
+                if rid not in cellmap:continue
+                parent=cellmap[rid].get('parent');visited=set()
+                if region_name is None:
+                    if nodes[rid].get('observed_regions') and parent!='1':
+                        raise ValueError('shared global resource must remain outside regional frames')
+                    continue
+                while parent in cellmap and parent not in scope_frames.values() and parent not in visited:
+                    visited.add(parent);parent=cellmap[parent].get('parent')
+                if parent!=scope_frames[region_name]:raise ValueError('resource region ownership mismatch')
         for rid in nodes:
             native=cellmap.get(rid)
+            if native is not None and nodes[rid]['kind']=='vcn':
+                comp=(owners[rid],nodes[rid].get('compartment_id') or 'unspecified')
+                expected='layout-compartment-'+str(compartment_ids.index(comp))
+                if page.get('id')=='region':expected=next((g['id'] for g in group_panels if rid in g['vcn_ids'] and g['id'] in cellmap),expected)
+                if native.get('parent')!=expected:raise ValueError('VCN compartment membership mismatch')
             if native is not None and compartment_resource(nodes[rid],nodes):
-                comp=nodes[rid].get('compartment_id') or 'unspecified'
+                comp=(owners[rid],nodes[rid].get('compartment_id') or 'unspecified')
                 if native.get('parent')!='layout-compartment-'+str(compartment_ids.index(comp)):raise ValueError(('NoSQL table' if nodes[rid]['kind']=='nosql_table' else 'Regional resource')+' must remain in its compartment outside VCNs')
             if native is not None and nodes[rid]['kind']=='remote_region' and (native.get('parent')!='1' or native.get('ociExternalRegion')!='1'):
                 raise ValueError('External region reference must remain outside collected region')
@@ -318,19 +343,19 @@ def validate(xml,snapshot):
             if native is not None and nodes[rid]['kind']=='backend_endpoint':
                 owner=cellmap.get(nodes[rid].get('backend_set_id'))
                 if owner is None or native.get('parent')!=owner.get('parent'):raise ValueError('Backend registration annotation must follow its Set visual anchor')
-            if native is not None and nodes[rid]['kind'] in ('drg','cpe') and native.get('parent')!='layout-region':
+            if native is not None and nodes[rid]['kind'] in ('drg','cpe') and native.get('parent')!=scope_frames.get(owners.get(rid),'1'):
                 raise ValueError('DRG/CPE must remain outside VPN containers')
             if native is not None and nodes[rid]['kind']=='cross_connect':
                 owner=nodes[rid].get('cross_connect_group_id')
-                expected=owner if owner in ids and nodes.get(owner,{}).get('kind')=='cross_connect_group' else 'layout-region'
+                expected=owner if owner in ids and nodes.get(owner,{}).get('kind')=='cross_connect_group' else scope_frames.get(owners.get(rid),'1')
                 if native.get('parent')!=expected:raise ValueError('CrossConnect parent mismatch')
-            if native is not None and nodes[rid]['kind']=='cross_connect_group' and (native.get('ociCrossConnectGroup')!='1' or native.get('parent')!='layout-region'):
+            if native is not None and nodes[rid]['kind']=='cross_connect_group' and (native.get('ociCrossConnectGroup')!='1' or native.get('parent')!=scope_frames.get(owners.get(rid),'1')):
                 raise ValueError('CrossConnect group mismatch')
             if native is not None and nodes[rid]['kind']=='ipsec_tunnel':
                 owner=nodes[rid].get('ipsec_id')
-                expected=owner if owner in ids and nodes.get(owner,{}).get('kind')=='ipsec' else 'layout-region'
+                expected=owner if owner in ids and nodes.get(owner,{}).get('kind')=='ipsec' else scope_frames.get(owners.get(rid),'1')
                 if native.get('parent')!=expected:raise ValueError('IPSec tunnel parent mismatch')
-            if native is not None and nodes[rid]['kind']=='ipsec' and (native.get('ociVPNContainer')!='1' or native.get('parent')!='layout-region'):
+            if native is not None and nodes[rid]['kind']=='ipsec' and (native.get('ociVPNContainer')!='1' or native.get('parent')!=scope_frames.get(owners.get(rid),'1')):
                 raise ValueError('IPSec container mismatch')
             if native is not None and 'ociNativeLabel=1;' in native.get('style',''):
                 from .typography import card_metrics
@@ -416,7 +441,12 @@ def export(path, binary=None):
     if not binary:raise RuntimeError('Install Draw.io Desktop and set DRAWIO_BIN; Linux: use xvfb-run')
     outputs=[]
     for i,page in enumerate(E.parse(path).getroot().findall('diagram'),1):
-        output=path.parent/('information-index.png' if page.get('id')=='information-index' else ('architecture.png' if i==1 else f'vcn-{i-1}.png'))
+        if page.get('id')=='region':
+            output=path.with_suffix('.png')
+        elif page.get('id')=='information-index':
+            output=path.parent/'information-index.png'
+        else:
+            continue
         cmd=[binary,'-x','-f','png','-b','25','-p',str(i),'-o',str(output),str(path)]
         if os.name=='posix' and not os.environ.get('DISPLAY') and shutil.which('xvfb-run'): cmd=['xvfb-run','-a',*cmd]
         subprocess.run(cmd,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=120)

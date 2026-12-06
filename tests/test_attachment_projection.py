@@ -23,7 +23,7 @@ class AttachmentProjectionTests(unittest.TestCase):
         s=sample('drg-centered')
         for r in s['resources']:
             if r['kind']=='drg_attachment':r['name']='OMIT-ATTACHMENT-NAME-'+r['id']
-        s=prepare_display(s);xml=render(s,detail_pages=True);validate(xml,s)
+        s=prepare_display(s);xml=render(s);validate(xml,s)
         self.assertTrue('OMIT-ATTACHMENT-NAME' not in xml)
         doc=E.fromstring(xml)
         for page in doc.findall('diagram'):

@@ -10,7 +10,7 @@ from oci_lenz.diagram_model import diagram_graph
 
 class VpnContainerTests(unittest.TestCase):
     def test_native_vpn_contains_tunnels_and_keeps_external_endpoints_outside(self):
-        s=prepare_display(sample('drg-centered'));before=copy.deepcopy(s);xml=render(s,detail_pages=True);validate(xml,s)
+        s=prepare_display(sample('drg-centered'));before=copy.deepcopy(s);xml=render(s);validate(xml,s)
         for page in E.fromstring(xml).findall('diagram'):
             if page.get('id')=='information-index':continue
             cells={c.get('id'):c for c in page.iter('mxCell')}

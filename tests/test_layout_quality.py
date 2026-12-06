@@ -157,7 +157,7 @@ class LayoutQualityTests(unittest.TestCase):
             with patch.object(sys,'argv',argv),patch('oci_lenz.cli.skill_layout',return_value=self.plan),patch('oci_lenz.cli.export'),patch('oci_lenz.visual_review.export_preview',return_value=Path('/tmp/synthetic.png')),patch('oci_lenz.visual_review.request_json',return_value=response),redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
                 main()
             self.assertEqual(json.loads((out/'skill-layout.json').read_text()),self.plan)
-            self.assertEqual((out/'architecture.drawio').read_text(),apply_design(self.snapshot,self.plan))
+            self.assertEqual(next(out.glob('*.drawio')).read_text(encoding='utf-8'),apply_design(self.snapshot,self.plan))
             review=json.loads((out/'visual-review.json').read_text())
             validation=json.loads((out/'validation.json').read_text())
             self.assertFalse(review['decisions'][0]['accepted'])

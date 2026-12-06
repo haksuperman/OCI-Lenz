@@ -51,13 +51,13 @@ class GoldenGateTests(unittest.TestCase):
         self.assertEqual(next(e['evidence'] for e in graph(s)[1] if e['source']=='gg'),'DeploymentSummary.subnet_id')
         self.assertTrue(any(c['api']=='get_deployment' and c['status']=='permission_denied' and c['request_scope']=={'deployment_id':'gg'} for c in s['coverage']))
     def test_native_icon_caption_parent_redaction_and_exact_replay(self):
-        s,_=self.collect();original=copy.deepcopy(s);d=prepare_display(s);xml=render(d,detail_pages=True);validate(xml,d)
+        s,_=self.collect();original=copy.deepcopy(s);d=prepare_display(s);xml=render(d);validate(xml,d)
         cells={c.get('id'):c for c in E.fromstring(xml).find('diagram/mxGraphModel/root')}
         self.assertEqual(cells['gg'].get('parent'),'s');self.assertIn('gg-icon',cells)
         self.assertEqual(ICONS['goldengate_deployment'],51)
         self.assertIn('Synthetic GoldenGate',cells['gg'].get('value'));self.assertIn('192.0.2.71',cells['gg'].get('value'))
         self.assertIn('ociNativeLabel=1;',cells['gg'].get('style'))
-        self.assertEqual(xml,render(d,detail_pages=True));self.assertEqual(s,original)
+        self.assertEqual(xml,render(d));self.assertEqual(s,original)
         scene=make_scene(d,view='overview');request=json.dumps(scene['request'])
         for value in ('Synthetic GoldenGate','10.0.0.71','192.0.2.71'):self.assertNotIn(value,request)
         redacted=render(prepare_display(s,redact=True))

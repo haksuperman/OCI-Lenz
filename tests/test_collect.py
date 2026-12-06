@@ -100,10 +100,20 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(s['scope']['tenancy_name'],'Synthetic Tenant')
         self.assertEqual(s['scope']['compartment_names'],{'c':'Synthetic Project'})
         self.assertNotIn('not-needed',str(s));self.assertNotIn('Unselected Identity',str(s));self.assertIn('get_tenancy',calls)
-    def test_scoped_get_compartment_is_fallback_when_listing_is_denied(self):
-        s,calls=self.run_collect('list_compartments')
+    def test_scope_metadata_reads_only_the_selected_compartment(self):
+        requests=[]
+        s,calls=self.run_collect(request_log=requests)
         self.assertEqual(s['scope']['compartment_names'],{'c':'Synthetic Project'})
-        self.assertIn('get_compartment',calls)
+        self.assertEqual([args for name,args,_ in requests if name=='get_compartment'],[('c',)])
+        self.assertNotIn('list_compartments',calls)
+        self.assertNotIn('list_region_subscriptions',calls)
+    def test_denied_compartment_name_does_not_discard_inventory(self):
+        s,_=self.run_collect('get_compartment')
+        self.assertNotIn('compartment_names',s['scope'])
+        self.assertTrue(s['resources'])
+        coverage=next(c for c in s['coverage'] if c.get('api')=='get_compartment')
+        self.assertEqual(coverage['status'],'permission_denied')
+        self.assertNotIn('count',coverage)
     def test_denied_tenancy_name_does_not_discard_inventory(self):
         s,_=self.run_collect('get_tenancy')
         self.assertFalse(s['scope'].get('tenancy_name'))

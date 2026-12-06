@@ -11,15 +11,14 @@ from oci_lenz.diagram_model import diagram_graph
 
 
 class GenerationNoticeTests(unittest.TestCase):
-    def fixture(self,details=False):
+    def fixture(self):
         s=prepare_display(sample())
         p={'version':3,'overview':seed_plan(make_scene(s,view='overview'))}
         p['overview']['provider']='codex'
-        if details:p['detail']=dict(seed_plan(make_scene(s,view='detail')),provider='codex')
         return s,p
 
     def test_ai_verification_note_is_editable_and_visible_on_every_page(self):
-        s,p=self.fixture(details=True);xml=render(s,p,detail_pages=True);validate(xml,s)
+        s,p=self.fixture();xml=render(s,p);validate(xml,s)
         for page in E.fromstring(xml).findall('diagram'):
             c=page.find("mxGraphModel/root/mxCell[@id='generation-notice']")
             self.assertIsNotNone(c)
