@@ -31,6 +31,7 @@ class CollectionScopeTests(unittest.TestCase):
     def test_multiple_compartments_keep_all_vcns_and_cross_scope_resources(self):
         inventory=sample('overview');resources=inventory['resources']
         first=copy.deepcopy(inventory);second=copy.deepcopy(inventory)
+        first['scope']['region']=second['scope']['region']='test-region'
         first['resources']=[r for r in resources if not r['id'].startswith('demo-3-')]
         second['resources']=[r for r in resources if r['id'].startswith('demo-3-')]
         first['coverage']=[{'status':'ok','compartment':'compartment-a'}]

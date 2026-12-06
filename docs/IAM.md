@@ -4,10 +4,8 @@ The app never creates policies. The operator provides an existing API-signing pr
 
 | API | Resource type / verb |
 | --- | --- |
-| ListRegionSubscriptions | tenancy subscription visibility; see Identity policy reference |
 | GetTenancy | TENANCY_INSPECT for the tenancy name only |
-| ListCompartments | inspect compartments at tenancy scope, subject to ACCESSIBLE filtering |
-| GetCompartment | inspect compartments (COMPARTMENT_INSPECT); selected name fallback when absent from ListCompartments |
+| GetCompartment | inspect compartments (COMPARTMENT_INSPECT); selected compartment name only |
 | ListVcns | inspect vcns |
 | ListSubnets | inspect subnets |
 | ListRouteTables | inspect route-tables |
@@ -280,3 +278,6 @@ AdministerK8s, 토큰·환경·SSH 설정, Kubernetes API 및 쓰기 작업은 �
 근거: [Oracle OKE IAM](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/contengpolicyreference.htm),
 [Cluster API](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/container_engine/models/oci.container_engine.models.Cluster.html),
 [Node Pool Pod 네트워크](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/container_engine/models/oci.container_engine.models.OciVcnIpNativeNodePoolPodNetworkOptionDetails.html).
+
+## 복수 리전 실행
+반복 `--region`은 기존 List/Get API를 선택한 리전·컴파트먼트 조합에서 각각 호출한다. 새로운 IAM 작업이나 쓰기 권한을 추가하지 않는다. 각 조합의 기존 read/inspect 권한이 필요하고, 권한 부족/실패/0건은 원래 region·compartment·service/API coverage로 보존한다. 자동 정책 변경과 범위 확대는 없다.

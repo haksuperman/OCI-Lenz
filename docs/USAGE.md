@@ -159,7 +159,7 @@ oci-lenz draw --snapshot /local/private-output/snapshot.json \
   --references /local/reference-images --output /local/private-diagram
 ```
 
-Set `--config-file /path/to/config` on collect when needed. Collection is scoped by region and explicitly selected compartments, with no VCN selection/filter. All supported resources returned for those compartments are retained, including instances with no observed VNIC and references to networks outside the selected compartments. Repeat `--compartment-id` to explicitly include multiple compartments. Their snapshots are combined before relationship resolution; references outside that set stay unresolved. No automatic tenancy-wide crawl. An attached VNIC is fetched to establish instance relationships. Profile keys/passwords are read by the SDK only.
+Set `--config-file /path/to/config` on collect when needed. Collection is scoped by region and explicitly selected compartments, with no VCN selection/filter. All supported resources returned for those compartments are retained, including instances with no observed VNIC and references to networks outside the selected compartments. Repeat `--region` and `--compartment-id` to explicitly select multiple regions and compartments. Collection visits only the Cartesian product of those selections; duplicate arguments are collected once. Their snapshots are combined before relationship resolution; references outside that set stay unresolved. No automatic tenancy-wide crawl. An attached VNIC is fetched to establish instance relationships. Profile keys/passwords are read by the SDK only.
 
 Default output is an operational customer diagram: actual names, observed private
 and public VNIC addresses (including secondary VNICs), LB addresses, backend
@@ -909,3 +909,49 @@ IGW·NAT Gateway·Service Gateway는 내부 서버처럼 보이지 않도록 VCN
 확인되지 않은 VCN에 임의로 붙이지 않는다. 모든 페이지에 같은 규칙을 사용한다.
 이전 내부 배치는 구조 규칙이 달라 `--reuse-layout` 없이 새 배치를 생성해야 하며,
 새 배치로 생성한 이후에는 같은 snapshot/layout으로 재실행할 수 있다.
+
+
+## 여러 리전과 컴파트먼트를 함께 수집
+
+```sh
+oci-lenz collect --profile READONLY \
+  --region ap-seoul-1 --region ap-tokyo-1 \
+  --compartment-id COMPARTMENT_A_OCID --compartment-id COMPARTMENT_B_OCID \
+  --output /local/private-multi-region/inventory
+oci-lenz draw --snapshot /local/private-multi-region/inventory/snapshot.json \
+  --output /local/private-multi-region/diagrams
+```
+
+위 명령은 두 리전 × 두 컴파트먼트, 총 네 조합만 수집한다. 구독 리전이나
+하위 컴파트먼트를 자동으로 전부 수집하지 않는다. 같은 프로필/테넌시를 사용하며
+API 페이지네이션·읽기 전용 권한·재시도와 최소 저장 필드는 기존과 동일하다.
+호출량은 선택한 조합 수에 따라 늘어난다. `coverage.json`은 리전·컴파트먼트·API별
+성공 0건과 실패/권한 부족을 구분한다.
+
+여러 리전의 결과는 하나의 `snapshot.json`과 `architecture.drawio`/`architecture.png`로
+출력된다. 각 리전은 별도 프레임이며, 전역 컴파트먼트가 각 리전 안에서 반복 표시돼도
+새 컴파트먼트가 만들어지거나 인벤토리를 복제한 것이 아니다. 동일 OCID는 하나의
+리소스로 유지한다. 두 리전이 동일한 전역 Edge WAF 정책을 반환하면 조회 리전을
+`observed_regions`에 모두 기록하고 두 리전 프레임 바깥에 한 번 표시한다.
+다른 리전의 동일 ID는 이 경우를 제외하고 충돌로 거부한다.
+
+양쪽 RPC가 수집되면 실제 `peer_id` 연결을 표시한다. 미조회 피어의 리전이 로컬
+응답에서 확인되고 그 리전도 선택 범위라면 해당 리전 안에 미조회 참조를 표시한다.
+범위 밖 리전은 기존 외부 리전 참조로 유지하며 실제 VCN·DRG를 추측하거나 추가
+조회하지 않는다. 같은 IP가 있어도 수집된 VCN/ID 근거 없이 리전을 넘겨 매칭하지 않는다.
+서비스 그룹은 사용자가 명시한 경우에만 적용하고, 여러 리전에 걸친 그룹은 같은
+사용자 라벨의 리전별 패널로 나눈다.
+
+단일 `--region` 명령과 기존 `scope.region` 스냅샷은 그대로 지원한다. 복수 리전의
+새 스냅샷은 `scope.regions`와 리소스별 `region`을 저장한다. 기존 단일 리전의 저장
+AI 배치는 새 다중 리전 인벤토리에 이식하지 말고 새 배치를 생성해야 한다.
+
+실제 OCI 없이 재현하려면:
+
+```sh
+oci-lenz sample --scenario multi-region --output /local/synthetic-multi/inventory
+oci-lenz draw --snapshot /local/synthetic-multi/inventory/snapshot.json \
+  --output /local/synthetic-multi/diagrams
+```
+
+`--no-ai`는 진단 배치이고, 기본 명령은 기존 Draw.io 스킬/공식 아이콘/AI 배치 경로를 사용한다.

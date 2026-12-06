@@ -315,6 +315,10 @@
     {
       "dir": "78-vpn-vertical-region-background",
       "status": "pending"
+    },
+    {
+      "dir": "79-multi-region-scope",
+      "status": "pending"
     }
   ]
 }

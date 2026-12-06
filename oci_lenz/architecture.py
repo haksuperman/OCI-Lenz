@@ -74,7 +74,7 @@ def make_scene(snapshot,view='detail'):
     items={}
     for key in keys:
         c=cells[key];a=aliases[key]
-        kind=nodes[key]['kind'] if key in nodes else ('region' if key=='layout-region' else ('service_group' if key.startswith('layout-service-') else 'compartment'))
+        kind=nodes[key]['kind'] if key in nodes else ('region' if key=='layout-region' or key.startswith('layout-region-') else ('service_group' if key.startswith('layout-service-') else 'compartment'))
         if kind=='remote_region':kind='region'
         container=kind in ('vcn','subnet','ipsec','cross_connect_group','region','compartment','service_group')
         width=170
@@ -96,9 +96,10 @@ def make_scene(snapshot,view='detail'):
             items[a]['header_height']=header['header_height']
             items[a]['min_height']=max(64,header['header_height']+12)
         if nodes.get(key,{}).get('kind')=='remote_region':items[a]['external_reference']=True
+        if c.get('ociCollectedRegion')=='1':items[a]['collected_region']=True
         if kind in GATEWAY_KINDS and nodes.get(c.get('parent'),{}).get('kind')=='vcn' and nodes[key].get('vcn_id')==c.get('parent'):items[a]['boundary_side']='right'
         if kind=='subnet':items[a]['public']=bool(nodes[key].get('public'))
-        if kind=='service_group':items[a]['shared']=snapshot['presentation']['groups'][int(key.rsplit('-',1)[1])].get('role')=='shared'
+        if kind=='service_group':items[a]['shared']=snapshot['presentation']['groups'][int(key.split('-')[2])].get('role')=='shared'
     gateway_groups=[]
     for vcn in (k for k in keys if nodes.get(k,{}).get('kind')=='vcn'):
         members=[k for k in keys if nodes.get(k,{}).get('kind') in GATEWAY_KINDS and nodes[k].get('vcn_id')==vcn and items[aliases[k]]['parent']==aliases[vcn]]
@@ -125,6 +126,24 @@ def make_scene(snapshot,view='detail'):
 
 
 def seed_plan(scene):
+    collected=[k for k,v in scene['items'].items() if v.get('collected_region')]
+    if len(collected)>1:
+        # Diagnostic only: reuse the existing seed independently inside each
+        # observed region, then place complete frames beside one another.
+        roots=collected+[k for k,v in scene['items'].items() if not v['parent'] and k not in collected]
+        placements=[];cursor=20
+        for root in roots:
+            members=set()
+            for key in scene['items']:
+                parent=key
+                while parent in scene['items'] and parent!=root:parent=scene['items'][parent]['parent']
+                if parent==root:members.add(key)
+            sub={**scene,'region':root,'items':{k:scene['items'][k] for k in members},'request':dict(scene['request'])}
+            sub['request']['network_groups']=[{**g,**{f:[k for k in g.get(f,[]) if k in members] for f in ('vcns','ipsec_members','remote_members','fastconnect_members')}} for g in scene['request'].get('network_groups',[]) if g.get('drg') in members and g['kind']=='drg']
+            part=seed_plan(sub)['placements'];left=min(p['x'] for p in part)
+            for p in part:p['x']+=cursor-left
+            placements.extend(part);cursor=max(p['x']+p['width'] for p in part)+96
+        return {'version':2,'scene_signature':scene['signature'],'placements':placements,'routes':[]}
     children={k:[] for k in scene['items']}
     for k,item in scene['items'].items():
         if item['parent'] in children:children[item['parent']].append(k)

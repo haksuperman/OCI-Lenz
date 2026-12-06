@@ -35,7 +35,7 @@ def skill_layout(snapshot,output,references,timeout=600,provider='codex',model=N
 def main():
     p=argparse.ArgumentParser(prog='oci-lenz');sub=p.add_subparsers(dest='command',required=True)
     a=sub.add_parser('sample');a.add_argument('--output',type=Path,required=True);a.add_argument('--scenario',choices=('basic','overview','service-map',*SCENARIOS),default='basic')
-    a=sub.add_parser('collect');a.add_argument('--profile',required=True);a.add_argument('--region',required=True);a.add_argument('--compartment-id',required=True,action='append');a.add_argument('--config-file');a.add_argument('--output',type=Path,required=True)
+    a=sub.add_parser('collect');a.add_argument('--profile',required=True);a.add_argument('--region',required=True,action='append',help='Region to collect; repeat for multiple regions');a.add_argument('--compartment-id',required=True,action='append',help='Compartment OCID; repeat for multiple compartments');a.add_argument('--config-file');a.add_argument('--output',type=Path,required=True)
     a=sub.add_parser('draw');a.add_argument('--snapshot',type=Path,required=True);a.add_argument('--references',type=Path);a.add_argument('--output',type=Path,required=True);a.add_argument('--reuse-layout',type=Path);a.add_argument('--style',choices=('architecture',),default='architecture');a.add_argument('--no-ai',action='store_true',help='Deterministic helper only; does not call the skill');a.add_argument('--no-png',action='store_true');a.add_argument('--skill-timeout',type=positive_seconds,default=600,help='AI timeout per attempt in seconds (default: 600)');a.add_argument('--redact',action='store_true',help='Sharing only: hide resource names and IPs in visible labels');a.add_argument('--ai-provider',choices=('codex','openai'),default=os.environ.get('OCI_LENZ_AI_PROVIDER','codex'));a.add_argument('--model',default=os.environ.get('OCI_LENZ_AI_MODEL'))
     a.add_argument('--detail-pages',action='store_true',help='Optional separate VCN network-detail pages (architecture style)')
     a.add_argument('--groups',type=Path,help='Local explicit service-group JSON; never inferred from names')
@@ -61,15 +61,10 @@ def main():
             s=sample(args.scenario);s['relationships']=graph(s)[1];save(args.output/'snapshot.json',s);return
         if args.command=='collect':
             from .collect import collect
-            snapshots=[collect(args.profile,args.region,c,args.config_file) for c in args.compartment_id]
-            s=snapshots[0]
-            s['scope']['compartments']=args.compartment_id
-            for other in snapshots[1:]:
-                s['resources'].extend(other['resources']);s['coverage'].extend(other['coverage'])
-                s['scope'].setdefault('compartment_names',{}).update(other['scope'].get('compartment_names',{}))
-                if not s['scope'].get('tenancy_name') and other['scope'].get('tenancy_name'):
-                    s['scope']['tenancy_name']=other['scope']['tenancy_name']
-            s['resources']=list({r['id']:r for r in s['resources']}.values())
+            from .inventory_scope import merge
+            selected_regions=sorted(set(args.region));compartments=list(dict.fromkeys(args.compartment_id))
+            snapshots=[collect(args.profile,region,c,args.config_file) for region in selected_regions for c in compartments]
+            s=merge(snapshots,selected_regions,compartments)
             s['relationships']=graph(s)[1]
             save(args.output/'snapshot.json',s);save(args.output/'coverage.json',s['coverage']);return
         s=json.loads(args.snapshot.read_text());refs=[]
