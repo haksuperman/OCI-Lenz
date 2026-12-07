@@ -4,6 +4,8 @@ Compare only the same inventory/label footprint. No aesthetic/reachability claim
 model calls, topology changes or movement of model-owned rectangles occurs here.
 """
 import math
+import re
+from html import unescape
 import xml.etree.ElementTree as E
 from .architecture import make_scene,seed_plan,check_plan,apply_design
 from .diagram_model import diagram_graph
@@ -19,8 +21,9 @@ def conflict_pairs(paths,nodes):
     def owner(path):
         source,target=path['source'],path['target']
         sk=nodes.get(source,{}).get('kind');tk=nodes.get(target,{}).get('kind')
-        if sk=='drg' and tk in ('ipsec_tunnel','vcn','rpc','virtual_circuit'):return source
-        if tk=='drg' and sk in ('rpc','virtual_circuit','ipsec_tunnel'):return target
+        if sk=='drg' and tk in ('ipsec','ipsec_tunnel','vcn','rpc','virtual_circuit'):return source
+        if tk=='drg' and sk in ('rpc','virtual_circuit','ipsec','ipsec_tunnel'):return target
+        if sk=='api_deployment' and tk=='api_gateway':return target
         if sk!='backend_set':return None
         kind=nodes.get(target,{}).get('kind')
         if kind in ('lb','nlb'):return target  # Native ownership arrow is reversed.
@@ -90,7 +93,10 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
         cell=cells[key];st=dict(p.split('=',1) for p in cell.get('style','').split(';') if '=' in p)
         size=float(st.get('fontSize',12));spacing=float(st.get('spacing',12));x,y,w,h=box(key)
         left=spacing+float(st.get('spacingLeft',0))
-        for i,line in enumerate(cell.get('value','').split('\n')):
+        value=cell.get('value','')
+        if st.get('html')=='1':
+            value=unescape(re.sub(r'<[^>]*>','',value.replace('<br>','\n')))
+        for i,line in enumerate(value.split('\n')):
             if line:titles.append((key,(x+left,y+spacing+i*(size+4),min(max(0,w-left-spacing),text_width(line,size)),size+4)))
     from .oke_badges import badge_rectangles
     titles.extend(badge_rectangles(root,box))
@@ -155,7 +161,10 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
     area=(max(p['x']+p['width'] for p in roots)-min(p['x'] for p in roots))*(max(p['y']+p['height'] for p in roots)-min(p['y'] for p in roots))
     leaf_area=sum(item['min_width']*item['min_height'] for key,item in items.items() if key not in siblings)
     scale=math.sqrt(max(1,leaf_area));edge_count=max(1,len(paths))
-    metrics={**visibility,**bridges,'edge_crossings':conflicts['edge_crossings'],
+    fallbacks=[c for c in root if c.get('ociRouteFallback')=='1']
+    for c in fallbacks:
+        focus.update((c.get('source'),c.get('target')))
+    metrics={'routing_fallback_edges':len(fallbacks),**visibility,**bridges,'edge_crossings':conflicts['edge_crossings'],
              'edge_overlap_length':conflicts['edge_overlap_length'],
              'resource_intersections':intrusions,'title_intersections':touched_titles,
              'nonorthogonal_segments':diagonal,'spacing_violations':spacing_violations,
@@ -165,12 +174,12 @@ def assess(snapshot,plan=None,*,xml=None,scene=None):
              'route_detour_ratio':round(max(0,length/max(distance,1)-1),6),
              'canvas_area':round(area,3),'canvas_area_ratio':round(area/max(1,leaf_area),6),
              'container_slack_ratio':round(slack/max(1,container_area),6)}
-    loss=(1000*(intrusions+touched_titles+diagonal)+100*metrics['unbridged_crossings']+.15*metrics['bridged_crossings']+
+    loss=(1000*(intrusions+touched_titles+diagonal+len(fallbacks))+100*metrics['unbridged_crossings']+.15*metrics['bridged_crossings']+
           20*metrics['edge_overlap_length']/scale+5*shortfall+
           12*metrics['route_detour_ratio']+2*bends/edge_count+
           .5*metrics['canvas_area_ratio']+2*metrics['container_slack_ratio'])
     loss+=100*visibility['crowded_arrowheads']+10*visibility['short_arrow_shafts']
-    issues=[k for k in ('crowded_arrowheads','short_arrow_shafts','resource_intersections','title_intersections','nonorthogonal_segments','unbridged_crossings','edge_overlap_length','spacing_violations') if metrics[k]>0]
+    issues=[k for k in ('routing_fallback_edges','crowded_arrowheads','short_arrow_shafts','resource_intersections','title_intersections','nonorthogonal_segments','unbridged_crossings','edge_overlap_length','spacing_violations') if metrics[k]>0]
     if metrics['container_slack_ratio']>.35:issues.append('excessive_whitespace')
     if metrics['route_detour_ratio']>1:issues.append('route_detours')
     if metrics['unbridged_crossings'] or metrics['edge_overlap_length']:

@@ -101,7 +101,7 @@ def native_paths(root,nodes):
         return x,y,float(g.get('width',0)),float(g.get('height',0))
     paths=[]
     for c in root:
-        if c.get('edge')!='1' or c.get('visible')=='0' or 'opacity=0;' in c.get('style',''):continue
+        if c.get('edge')!='1' or c.get('visible')=='0' or c.get('ociRouteFallback')=='1' or 'opacity=0;' in c.get('style',''):continue
         st=dict(p.split('=',1) for p in c.get('style','').split(';') if '=' in p)
         def endpoint(key,prefix):
             x,y,w,h=box(key);return x+w*float(st[prefix+'X']),y+h*float(st[prefix+'Y'])
@@ -119,7 +119,11 @@ def path_cost(points):
     return sum(abs(a[0]-b[0])+abs(a[1]-b[1]) for a,b in segments)+BEND_COST*sum(a!=b for a,b in zip(axes,axes[1:]))
 
 
-def route(start,end,obstacles,occupied=()):
+class RouteUnavailable(ValueError):
+    """No clear orthogonal corridor within the routing budget."""
+
+
+def route(start,end,obstacles,occupied=(),*,budget=100000):
     # A wire must not hug another resource's label/border. Preserve legacy
     # endpoints already inside a clearance band, but reserve 8px when feasible.
     padded=[]
@@ -170,7 +174,7 @@ def route(start,end,obstacles,occupied=()):
         _,cost,state=heapq.heappop(queue)
         if cost!=costs[state]:continue
         i,j,direction=state;count+=1
-        if count>100000:raise ValueError('routing budget exceeded')
+        if count>budget:raise RouteUnavailable('routing budget exceeded')
         if (i,j)==goal:
             path=[]
             while True:
@@ -199,10 +203,57 @@ def route(start,end,obstacles,occupied=()):
             if newcost>=costs.get(nxt,float('inf')):continue
             costs[nxt]=newcost;previous[nxt]=state
             heapq.heappush(queue,(newcost+abs(b[0]-end[0])+abs(b[1]-end[1]),newcost,nxt))
-    raise ValueError('no clear edge corridor')
+    raise RouteUnavailable('no clear edge corridor')
+
+
+def bounded_route(start, end, obstacles, occupied=()):
+    """Try short orthogonal corridors before a bounded local grid search."""
+    from .branch_routes import compact
+    x1,y1=start
+    x2,y2=end
+    left,right=sorted((x1,x2))
+    top,bottom=sorted((y1,y2))
+    for margin in (96,240):
+        local=[r for r in obstacles if r[0]<right+margin and r[0]+r[2]>left-margin
+               and r[1]<bottom+margin and r[1]+r[3]>top-margin]
+        relevant=[(a,b) for a,b in occupied if min(a[0],b[0])<right+margin
+                  and max(a[0],b[0])>left-margin and min(a[1],b[1])<bottom+margin
+                  and max(a[1],b[1])>top-margin]
+        mid_x,mid_y=(x1+x2)/2,(y1+y2)/2
+        xs={x1,x2,mid_x,left-16,right+16}
+        ys={y1,y2,mid_y,top-16,bottom+16}
+        for x,y,w,h in local:
+            xs.update((x-12,x+w+12))
+            ys.update((y-12,y+h+12))
+        paths=[]
+        for x in sorted((x for x in xs if max(0,left-margin)<=x<=right+margin),key=lambda x:(abs(x-mid_x),x))[:32]:
+            paths.append(compact([start,(x,y1),(x,y2),end]))
+        for y in sorted((y for y in ys if max(0,top-margin)<=y<=bottom+margin),key=lambda y:(abs(y-mid_y),y))[:32]:
+            paths.append(compact([start,(x1,y),(x2,y),end]))
+        best=None
+        for points in paths:
+            segments=list(zip(points,points[1:]))
+            if any(intersects(a,b,r) for a,b in segments for r in local):
+                continue
+            score=path_cost(points)+CROSS_COST*sum(contact_conflict(a,b,u,v)
+                                                  for a,b in segments for u,v in relevant)
+            if best is None or score<best[0]:
+                best=(score,points)
+        if best:
+            return best[1]
+        if len(local)<=36:
+            try:
+                points=route(start,end,local,relevant[:48],budget=1800)
+            except RouteUnavailable:
+                continue
+            if not any(intersects(a,b,r) for a,b in zip(points,points[1:]) for r in obstacles):
+                return points
+    raise RouteUnavailable('no clear edge corridor')
 
 
 def _route_native_edges(root,nodes,future=()):
+    standard=root.get('ociStandardOverview')=='1'
+    find_route=bounded_route if standard else route
     cells={c.get('id'):c for c in root}
     def rectangle(key):
         c=cells[key];g=c.find('mxGeometry');p=c.get('parent')
@@ -270,7 +321,7 @@ def _route_native_edges(root,nodes,future=()):
             if not any(inside(point,r) or inside(corridor,r) for r in titles) and not any(inside(point,r) or inside(corridor,r) for other_key,r in rectangles.items() if other_key!=key):
                 relative=((point[0]-full[0])/full[2],(point[1]-full[1])/full[3])
                 return point,relative,corridor
-        raise ValueError('no clear endpoint outside container title')
+        raise RouteUnavailable('no clear endpoint outside container title')
     # Route in display direction while retaining native API source/target.
     # BackendSet.lb_id points toward the LB; its start arrow displays ownership
     # from the LB down to the set. Both that fanout and backend fanout can share
@@ -279,12 +330,16 @@ def _route_native_edges(root,nodes,future=()):
     for edge in root:
         if edge.get('edge')!='1' or edge.get('visible')=='0' or 'opacity=0;' in edge.get('style',''):continue
         source,target=edge.get('source'),edge.get('target')
-        reverse=(nodes.get(source,{}).get('kind')=='backend_set' and
-                 nodes.get(target,{}).get('kind') in LOAD_BALANCER_KINDS and any('startArrow='+a+';' in edge.get('style','') for a in ('block','open')))
+        source_kind=nodes.get(source,{}).get('kind')
+        target_kind=nodes.get(target,{}).get('kind')
+        reverse=((source_kind=='backend_set' and target_kind in LOAD_BALANCER_KINDS
+                  or (source_kind,target_kind) in (('api_deployment','api_gateway'),('ipsec','drg')))
+                 and any('startArrow='+a+';' in edge.get('style','') for a in ('block','open'))
+                 and 'endArrow=none;' in edge.get('style',''))
         if reverse:source,target=target,source
         connections[edge.get('id')]=(source,target,reverse)
         sk=nodes.get(source,{}).get('kind');tk=nodes.get(target,{}).get('kind')
-        if edge.get('ociRelationKind') in ('api_backend','mount_export','edge_protection','drg_network') or (sk in LOAD_BALANCER_KINDS and tk=='backend_set') or (sk=='backend_set' and tk in ('compute','vnic','backend_endpoint','unknown',*MANAGED_KINDS)):
+        if edge.get('ociRelationKind') in ('api_backend','mount_export','edge_protection','drg_network') or (sk in LOAD_BALANCER_KINDS and tk=='backend_set') or (sk=='api_gateway' and tk=='api_deployment') or (sk=='drg' and tk=='ipsec') or (sk=='backend_set' and tk in ('compute','vnic','backend_endpoint','unknown',*MANAGED_KINDS)):
             fanouts.setdefault(source,[]).append(edge)
     # Homogeneous configured relations share the same rule regardless of service
     # names. Heterogeneous roles retain their distinct family/lanes above.
@@ -321,12 +376,17 @@ def _route_native_edges(root,nodes,future=()):
                  ('left',(0,.5),(1,.5),all(tx+tw+CONNECTOR_CORRIDOR<=x for tx,ty,tw,th in targets))]
         for direction,outface,inface,eligible in options:
             if not eligible:continue
-            first_target=targets[0];start,outport,out=port(source,first_target,outface)
-            ends=[];inports={}
-            for edge in group:
-                key=edge.get('id');target=connections[key][1]
-                end,inport,approach=port(target,(x,y,w,h),landing(target,source,inface))
-                ends.append((key,end,approach));inports[key]=inport
+            try:
+                first_target=targets[0];start,outport,out=port(source,first_target,outface)
+                ends=[];inports={}
+                for edge in group:
+                    key=edge.get('id');target=connections[key][1]
+                    end,inport,approach=port(target,(x,y,w,h),landing(target,source,inface))
+                    ends.append((key,end,approach));inports[key]=inport
+            except RouteUnavailable:
+                if not standard:
+                    raise
+                continue
             parent=group[0].get('parent');bounds=rectangle(parent) if parent in cells and cells[parent].find('mxGeometry') is not None else None
             paths=branch_tree(start,out,ends,obstacles,bounds,direction)
             if paths:
@@ -354,9 +414,10 @@ def _route_native_edges(root,nodes,future=()):
         source,target,_=connections[c.get('id')];x,y,_,_=rectangle(target)
         return (source,y,x,c.get('id',''))
     ordered.sort(key=branch_order)
-    for c in ordered:
+    def route_edge(c):
+        nonlocal drawn,routed
         style=c.get('style','')
-        if c.get('edge')!='1' or c.get('visible')=='0' or 'opacity=0;' in style:continue
+        if c.get('edge')!='1' or c.get('visible')=='0' or 'opacity=0;' in style:return
         source,target,reverse=connections[c.get('id')]
         a,b=rectangles.get(source,rectangle(source)),rectangles.get(target,rectangle(target))
         flow=(nodes.get(source,{}).get('kind') in (*LOAD_BALANCER_KINDS,'backend_set') and nodes.get(target,{}).get('kind') in ('backend_set','compute','vnic','backend_endpoint','unknown',*MANAGED_KINDS))
@@ -403,24 +464,36 @@ def _route_native_edges(root,nodes,future=()):
                 occupied.extend(segments)
                 if previous_source!=source:foreign_occupied.extend(segments)
         tree=trees.get(c.get('id'))
-        if tree and not any(contact_conflict(p,q,u,v) for p,q in zip(tree[0],tree[0][1:]) for u,v in foreign_occupied):
+        ownership=c.get('ociOwnershipLane')=='1'
+        if ownership:
+            from .branch_routes import compact
+            start,exit_port,_=port(source,b,(1,.5))
+            end,entry_port,_=port(target,a,(0,min(.45,17/b[3])))
+            lane=end[0]-14
+            owned_path=compact([start,(lane,start[1]),(lane,end[1]),end])
+            if any(intersects(p,q,r) for p,q in zip(owned_path,owned_path[1:])
+                   for r in obstacles if r not in (a,b)):
+                ownership=False
+        if ownership:
+            points=owned_path
+        elif tree and not any(contact_conflict(p,q,u,v) for p,q in zip(tree[0],tree[0][1:]) for u,v in foreign_occupied):
             points,exit_port,entry_port=tree
         elif source in trunks and c in fanouts[source]:
             trunk_start,branch=trunks[source]
-            if source not in trunk_routes:trunk_routes[source]=route(trunk_start,branch,obstacles,occupied=foreign_occupied)
+            if source not in trunk_routes:trunk_routes[source]=find_route(trunk_start,branch,obstacles,occupied=foreign_occupied)
             trunk=trunk_routes[source]
             start,exit_port,_=port(source,b,(0.5,1))
             end,entry_port,approach=port(target,a,landing(target,source,(0.5,0)))
-            points=trunk+route(branch,approach,obstacles,occupied=occupied)[1:]+[end]
+            points=trunk+find_route(branch,approach,obstacles,occupied=occupied)[1:]+[end]
         else:
             collinear=(abs(start[1]-end[1])<1e-6 and all(abs(p[1]-start[1])<1e-6 for p in (start_corridor,end_corridor))) or (abs(start[0]-end[0])<1e-6 and all(abs(p[0]-start[0])<1e-6 for p in (start_corridor,end_corridor)))
             straight=collinear and not any(intersects(start_corridor,end_corridor,r) for r in obstacles) and not any(contact_conflict(start_corridor,end_corridor,u,v) for u,v in occupied)
             if straight:middle=[]
-            else:middle=route(start_corridor,end_corridor,obstacles,occupied=occupied)
+            else:middle=find_route(start_corridor,end_corridor,obstacles,occupied=occupied)
             points=[]
             for point in [start,*middle,end]:
                 if not points or points[-1]!=point:points.append(point)
-        if is_network(c) and nodes.get(target,{}).get('kind') in ('drg','rpc','cpe'):
+        if not standard and is_network(c) and nodes.get(target,{}).get('kind') in ('drg','rpc','cpe'):
             others=[{'source':u,'target':v,'network':True,'points':pp} for u,v,pp in drawn if {u,v}!={source,target}]
             def score(candidate):
                 current={'source':source,'target':target,'network':True,'points':candidate}
@@ -431,7 +504,7 @@ def _route_native_edges(root,nodes,future=()):
                 for anchor in ((0.5,0),(0,0.5),(1,0.5),(0.5,1)):
                     alt_end,alt_port,alt_corridor=port(target,a,anchor)
                     if alt_port==entry_port:continue
-                    try:middle=route(start_corridor,alt_corridor,obstacles,occupied=occupied)
+                    try:middle=find_route(start_corridor,alt_corridor,obstacles,occupied=occupied)
                     except ValueError:continue  # Alternative port only; retain the valid baseline.
                     candidate=[]
                     for point in [start,*middle,alt_end]:
@@ -443,7 +516,7 @@ def _route_native_edges(root,nodes,future=()):
         # Search normal endpoint faces without moving cards or changing evidence.
         from .database_services import MODELS,DB_SYSTEMS
         flexible_ports=any(nodes.get(k,{}).get('kind') in (*MODELS,*DB_SYSTEMS,'db_node','waf','edge_waf','edge_origin') for k in (source,target))
-        if flexible_ports and not is_network(c) and not flow and source not in trunks:
+        if not standard and flexible_ports and not is_network(c) and not flow and source not in trunks:
             others=[{'source':u,'target':v,'network':True,'points':pp}
                     for u,v,pp in drawn if {u,v}!={source,target}]
             def db_score(candidate):
@@ -456,7 +529,7 @@ def _route_native_edges(root,nodes,future=()):
                     for entry_face in ((0.5,0),(0,0.5),(1,0.5),(0.5,1)):
                         alt_start,alt_exit,alt_out=port(source,b,exit_face)
                         alt_end,alt_entry,alt_in=port(target,a,entry_face)
-                        try:middle=route(alt_out,alt_in,obstacles,occupied=occupied)
+                        try:middle=find_route(alt_out,alt_in,obstacles,occupied=occupied)
                         except ValueError:continue
                         candidate=[]
                         for point in [alt_start,*middle,alt_end]:
@@ -474,6 +547,17 @@ def _route_native_edges(root,nodes,future=()):
         style=style.replace('startArrow=block;','startArrow=open;').replace('endArrow=block;','endArrow=open;')
         c.set('style',style+f'jumpStyle=arc;jumpSize={JUMP_SIZE};strokeWidth={STROKE_WIDTH};startSize={ARROW_SIZE};endSize={ARROW_SIZE};startFill=0;endFill=0;edgeStyle=none;noEdgeStyle=1;orthogonal=1;rounded=0;exitPerimeter=0;entryPerimeter=0;exitX={exit_port[0]:.15g};exitY={exit_port[1]:.15g};entryX={entry_port[0]:.15g};entryY={entry_port[1]:.15g};')
         routed+=1
+    for c in ordered:
+        try:
+            route_edge(c)
+        except RouteUnavailable:
+            if not standard:
+                raise
+            geometry=c.find('mxGeometry')
+            points=geometry.find("Array[@as='points']")
+            if points is not None:
+                geometry.remove(points)
+            c.set('ociRouteFallback','1')
     return routed
 
 
@@ -482,7 +566,7 @@ def route_native_edges(root,nodes):
     from .quality import edge_conflicts
     from .line_jumps import crossing_report
     count=_route_native_edges(root,nodes)
-    for _ in range(2):
+    for _ in range(0 if root.get('ociStandardOverview')=='1' else 2):
         paths=native_paths(root,nodes);quality=edge_conflicts(paths,nodes)
         bridges=crossing_report(paths,nodes)
         score=(bridges['unbridged_crossings'],quality['edge_overlap_length'],sum(path_cost(p['points']) for p in paths)+CROSS_COST*bridges['bridged_crossings'])

@@ -191,4 +191,17 @@ def graph(snapshot):
                     target=('unresolved-nlb-target:'+rid+':'+str(backend_index)) if explicit else 'backend:'+rid+':'+str(len(edges))
                 edge(rid,target,'backend',evidence,f"Backend :{backend['port']}")
                 if lb.get('kind')=='nlb':edges[-1].update(registered_ip=backend.get('ip_address') or backend.get('target_ip_address'),registered_target_id=explicit,resolution_status=backend.get('target_resolution_status','ip_registration'))
+    observed=snapshot.get('presentation',{}).get('observed_endpoint_edges')
+    if observed is not None:
+        configured={'backend','api_backend','edge_protection'}
+        edges=[item for item in edges if item['kind'] not in configured]
+        for item in observed:
+            if item['kind'] not in configured or item['source'] not in nodes:
+                continue
+            target=item['target']
+            if target not in nodes:
+                if not target.startswith('unknown:'):
+                    target='unknown:'+target
+                nodes.setdefault(target,{'id':target,'kind':'unknown','name':'대상 미확인'})
+            edges.append({**item,'target':target})
     return nodes,edges

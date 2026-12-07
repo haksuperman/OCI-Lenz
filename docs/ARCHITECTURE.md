@@ -59,7 +59,7 @@ Regional WAF는 Subnet 밖에 배치하고 `load_balancer_id`가 가리키는 LB
 <a name="backend-owned-unresolved-status"></a>
 ## Backend Set의 미확인 상태
 
-`backends_status`로 정상 빈 목록과 조회 불가를 구분합니다. 부정확한 LB 대상은 Set의 편집 가능한 상태 라벨에 반영합니다. NLB의 미해결 등록은 인접 주소 태그로 표현할 수 있습니다. 기존 빈 기록의 상태는 추가로 추론하지 않습니다. 알려진 연결의 근거와 관계는 유지합니다.
+`backends_status`로 정상 빈 목록과 조회 불가를 구분합니다. 부정확한 LB 대상은 Set의 편집 가능한 상태 라벨에 반영합니다. 미해결 등록은 Backend Set의 주소 및 상태 라벨에 표시합니다. Backend Set이 4개 이상인 LB/NLB는 각 Set에 등록 IP를 표시합니다. 기존 빈 기록의 상태는 추가로 추론하지 않습니다. 알려진 연결의 근거와 관계는 유지합니다.
 
 <a name="short-routes-and-explicit-line-jumps"></a>
 ## 짧은 연결선과 점프 아치
@@ -89,7 +89,7 @@ Object Storage, Container Registry, DevOps는 컴파트먼트의 VCN 외부에 �
 <a name="file-storage--functions--api-gateway"></a>
 ## File Storage·Functions·API Gateway
 
-파일 시스템은 컴파트먼트에, Mount Target은 실제 Subnet에 둡니다. Export Set ID로 Export 소속을 해석합니다. Functions는 관측 Application과 Subnet/NSG를 보존합니다. 여러 Subnet은 같은 도형을 중복하지 않습니다. Gateway는 Deployment 소속과 설정된 Function·HTTP 대상을 연결하며, 안전한 host/port만 유지합니다. 고유 관측 주소 증거가 없는 HTTP 대상은 미확인입니다. 고객 코드·환경·클라이언트 파일 마운트·HTTP 인증정보는 조회하거나 추정하지 않습니다.
+파일 시스템은 컴파트먼트에, Mount Target은 실제 Subnet에 둡니다. Export Set ID로 Export 소속을 해석합니다. Functions는 관측 Application과 Subnet/NSG를 보존합니다. 여러 Subnet은 같은 도형을 중복하지 않습니다. Gateway는 소속 Deployment를 오른쪽에 배치하고 각 Deployment의 설정 대상을 라벨에 표시합니다. HTTP는 안전한 host/port와 OCI Bucket 식별용 해시를 유지합니다. 고유 관측 주소 증거가 없는 HTTP 대상은 미확인입니다. 고객 코드·환경·클라이언트 파일 마운트·HTTP 인증정보는 조회하거나 추정하지 않습니다.
 
 <a name="nlb-reference-enrichment-and-registered-endpoint-annotations"></a>
 ## NLB 등록 대상과 보완 조회
@@ -101,7 +101,7 @@ Object Storage, Container Registry, DevOps는 컴파트먼트의 VCN 외부에 �
 
 v2는 연결 항목·분기 행 72px, 네트워크 통로 96px를 권장합니다. 서로 다른 출발점의 화살촉은 분리하고 진입 구간을 확보합니다. 코드가 측정한 가독성 개선은 의미 없는 빈 여백 증가와 구분합니다. v6 여백 보정은 기존 자식 사각형과 연결선에 필요한 공간을 보존합니다.
 
-OKE는 `oke.py`의 네트워크 메타데이터에 따라 관측 API Endpoint를 표시합니다. Pod Subnet은 정확한 VCN과 Subnet ID가 수집된 경우 편집 가능한 `OKE Pods` 표시를 추가합니다. Node Pool 도형이나 추정 트래픽 선은 생성하지 않습니다. `remote_regions.project`는 API 근거가 있는 미확인 RPC에만 외부 리전 표시를 부여합니다. LPG 상호 참조는 모든 근거를 보존하고 네이티브 `Local Peering` 라벨을 쌍당 한 번 표시합니다.
+OKE는 `oke.py`의 네트워크 메타데이터에 따라 관측 API Endpoint를 표시합니다. Pod Subnet은 정확한 VCN과 Subnet ID가 수집된 경우 제목에 `OKE Pod Subnet` 역할을 추가합니다. Node Pool 도형이나 추정 트래픽 선은 생성하지 않습니다. `remote_regions.project`는 API 근거가 있는 미확인 RPC에만 외부 리전 표시를 부여합니다. LPG 상호 참조는 모든 근거를 보존하고 네이티브 `Local Peering` 라벨을 쌍당 한 번 표시합니다.
 
 `gateway_boundary`는 근거가 있는 IGW·NAT·Service Gateway를 VCN 오른쪽 경계에 배치합니다. VCN 외부 쪽 도형도 실제 컴파트먼트의 경계를 준수합니다. 공식 심벌·라벨 뒤에 배경 마스크를 두며 인벤토리 노드를 추가하지 않습니다. DRG·Peering·VPN·FastConnect 외부 연결에는 장애물을 피하는 직각 꺾임을 허용합니다. 내부 LB 흐름의 꺾임과 우회가 늘어나는 여백 수정은 거부합니다.
 

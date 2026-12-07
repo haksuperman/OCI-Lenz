@@ -30,7 +30,18 @@ def diagram_graph(snapshot):
         if e.get('attachment_ids'):e['attachment_ids']=sorted(set(e['attachment_ids']))
     # Preserve a readable tunnel chain rather than a redundant ownership triangle.
     via_tunnels={(e['source'],nodes[e['target']].get('ipsec_id')) for e in edges if e['kind']=='drg_network' and nodes[e['target']]['kind']=='ipsec_tunnel'}
-    edges=[e for e in edges if not (e['kind']=='drg_id' and nodes[e['source']]['kind']=='ipsec' and (e['target'],e['source']) in via_tunnels)]
+    from .standard_overview import enabled
+    if enabled(snapshot):
+        existing={(e['target'],e['source']) for e in edges if e['kind']=='drg_id' and nodes[e['source']]['kind']=='ipsec'}
+        for drg,vpn in sorted((drg,vpn) for drg,vpn in via_tunnels if vpn in nodes and nodes[vpn]['kind']=='ipsec'):
+            if (drg,vpn) in existing or nodes[drg]['kind']!='drg':
+                continue
+            matches=[e for e in edges if e['kind']=='drg_network' and e['source']==drg and nodes[e['target']].get('ipsec_id')==vpn]
+            edges.append({'source':vpn,'target':drg,'kind':'drg_id','label':'',
+                          'evidence':'DrgAttachment.network_details.id → observed IPSec tunnel → IPSecConnection',
+                          'attachment_ids':sorted({a for e in matches for a in e.get('attachment_ids',[])})})
+    else:
+        edges=[e for e in edges if not (e['kind']=='drg_id' and nodes[e['source']]['kind']=='ipsec' and (e['target'],e['source']) in via_tunnels)]
     # NLB unresolved endpoints are owned registration annotations, not OCI VMs.
     # Canonical targets/evidence remain unchanged; each registration has its own ID.
     from .managed_data import address
@@ -47,6 +58,8 @@ def diagram_graph(snapshot):
     for key,r in nodes.items():
         if r['kind']!='backend_set':continue
         r.pop('backend_badge',None)
+        if 'overview_note' in r:
+            continue
         count=sum(e['source']==key and e['kind']=='backend' and nodes[e['target']]['kind']=='unknown' for e in edges)
         if r.get('backends_status')=='unavailable':r['backend_badge']='백엔드 조회 불가'
         elif count:r['backend_badge']='백엔드 대상 미확인 ('+str(count)+')'

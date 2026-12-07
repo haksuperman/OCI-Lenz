@@ -87,3 +87,80 @@ def compartment_pairs(snapshot,nodes,keys,owners):
     from .application_services import compartment_resource
     return sorted({(owners[k],nodes[k].get('compartment_id') or 'unspecified') for k in keys
                    if k in nodes and (nodes[k]['kind']=='vcn' or compartment_resource(nodes[k],nodes))})
+
+
+def vcn_views(snapshot):
+    """Build scoped VCN views with observed membership and shared network links."""
+    from .model import graph
+
+    membership = {
+        'vcn_id', 'subnet_id', 'subnet_ids', 'backup_subnet_id', 'route_table_id',
+        'nsg_ids', 'backup_nsg_ids', 'instance_id', 'lb_id', 'api_gateway_id',
+        'application_id', 'vm_cluster_id', 'db_system_id', 'vnic_id', 'vnic2_id',
+        'backup_vnic_id', 'backup_vnic2_id', 'file_system_id', 'mount_export',
+        'attachment_network', 'waf_protection', 'edge_protection',
+    }
+    outward = {'drg_id', 'cpe_id', 'cross_connect_mapping', 'cross_connect_group_id'}
+    shared = {'drg_id': {'ipsec', 'rpc'}, 'ipsec_id': {'ipsec_tunnel'},
+              'gateway_id': {'virtual_circuit'}, 'cross_connect_group_id': {'cross_connect'}}
+    selected = regions(snapshot)
+    for region in selected:
+        resources = {}
+        for raw in snapshot['resources']:
+            if raw.get('region', selected[0] if len(selected) == 1 else None) != region and region not in raw.get('observed_regions', []):
+                continue
+            resource = {**raw, 'region': region}
+            resource.pop('observed_regions', None)
+            resources[resource['id']] = resource
+        scope = {**snapshot['scope'], 'region': region}
+        scope.pop('regions', None)
+        regional = {**snapshot, 'scope': scope, 'resources': list(resources.values()),
+                    'coverage': [entry for entry in snapshot.get('coverage', []) if entry.get('region') == region]}
+        _, edges = graph(regional)
+        anchors = {}
+        for key, resource in resources.items():
+            direct = resource.get('vcn_id') or (key if resource['kind'] == 'vcn' else None)
+            subnets = [resource.get('subnet_id'), resource.get('backup_subnet_id'), *resource.get('subnet_ids', [])]
+            anchors[key] = ({direct} | {resources.get(subnet, {}).get('vcn_id') for subnet in subnets}) - {None}
+
+        for vcn in sorted((r for r in resources.values() if r['kind'] == 'vcn'), key=lambda r: (r['name'].casefold(), r['id'])):
+            key = vcn['id']
+            included = {key}
+            while True:
+                before = len(included)
+                for e in edges:
+                    source, target, relation = e['source'], e['target'], e['kind']
+                    if relation not in membership or source not in resources or target not in resources:
+                        continue
+                    if source in included and (not anchors[target] or key in anchors[target]):
+                        included.add(target)
+                    if target in included and (not anchors[source] or key in anchors[source]):
+                        included.add(source)
+                if len(included) == before:
+                    break
+            while True:
+                before = len(included)
+                for e in edges:
+                    source, target, relation = e['source'], e['target'], e['kind']
+                    if source not in resources or target not in resources:
+                        continue
+                    if source in included and (relation in outward or
+                                               (relation == 'api_backend' and resources[target]['kind'] == 'object_storage_bucket')):
+                        included.add(target)
+                    if target in included and resources[source]['kind'] in shared.get(relation, ()):
+                        included.add(source)
+                if len(included) == before:
+                    break
+            presentation = {**snapshot.get('presentation', {})}
+            if 'groups' in presentation:
+                presentation['groups'] = [{**g, 'vcn_ids': [key]} for g in presentation['groups'] if key in g['vcn_ids']]
+            subset = {**regional, 'scope': {**scope, 'view_vcn_name': vcn['name']},
+                      'resources': [resources[k] for k in sorted(included)],
+                      'presentation': presentation}
+            # Keep ambiguous or out-of-view endpoints from resolving differently
+            # when the renderer narrows the observed inventory.
+            configured = {'backend', 'api_backend', 'edge_protection'}
+            subset['presentation']['observed_endpoint_edges'] = [
+                e for e in edges if e['source'] in included and e['kind'] in configured]
+            subset['relationships'] = graph(subset)[1]
+            yield region, subset

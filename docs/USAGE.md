@@ -42,6 +42,22 @@ oci-lenz draw --snapshot /local/private-output/snapshot.json \
   --output /local/private-diagram --ai-provider openai --model YOUR_API_MODEL
 ```
 
+<a name="standard-overview"></a>
+## 공통 구성도 규칙과 VCN별 생성
+
+새 구성도에는 모든 프로필에 같은 규칙을 적용합니다. LB/NLB 오른쪽에 소속 Backend Set을 배치합니다. Set이 3개 이하면 근거가 확인된 백엔드에 화살표를 연결하고, 4개 이상이면 Set 안에 등록 IP를 표시합니다. API Gateway 오른쪽에는 Deployment와 설정된 대상을 표시합니다. OCI PAR에서 고유한 수집 Bucket을 확인하면 이름을 표시하며, 인벤토리에는 Bucket 식별용 해시만 남깁니다. File System은 컴파트먼트 안 VCN 바깥에, Mount Target은 확인된 서브넷에 표시합니다. Export는 인벤토리에 보존합니다.
+
+리전·VCN·서브넷에 OCI 스타일을 적용합니다. RPC 피어 쌍은 점선 하나로 연결하고 인접 리전의 네트워크 배치를 좌우로 대응시킵니다. 확인된 OKE Pod 서브넷은 제목에 역할을 표시합니다. [OCI Architecture Diagram Toolkit](https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm)
+
+```sh
+oci-lenz draw \
+  --snapshot "$HOME/oci-lenz-private/inventory/snapshot.json" \
+  --output "$HOME/oci-lenz-private/diagrams" \
+  --per-vcn
+```
+
+VCN별 Draw.io와 PNG를 `<output>/<region>/<vcn>/`에 저장합니다. 기본 실행에서는 각 폴더에 VCN 범위의 `snapshot.json`도 저장합니다. 저장한 VCN 배치를 재생하려면 별도 `draw` 명령에 그 스냅샷과 `--reuse-layout`을 지정하세요. 호환되는 이전 배치를 다시 사용하면 해당 배치의 표현을 유지합니다. 공통 규칙을 적용하려면 `--reuse-layout` 없이 새로 생성하세요.
+
 <a name="service-presentation-and-visual-review"></a>
 ## 서비스 그룹과 시각 검토
 
@@ -155,10 +171,7 @@ oci-lenz draw --snapshot /tmp/oci-lenz-base-db/snapshot.json --output /tmp/oci-l
 ### IPSec VPN
 
 기존 `collect` 명령으로 지정 컴파트먼트의 CPE, IPSec 연결, 각 연결의 터널을
-함께 수집합니다. `draw` 명령은 변경 없이 같은 스냅샷을 사용합니다. CPE·VPN
-게이트웨이 IP와 이름을 표시하며 상태·라우팅 방식·정적 경로는 정보 페이지에
-보존합니다. UP은 실제 트래픽 도달성을 보장하지 않습니다. 범위 밖 CPE/DRG와
-조회하지 못한 터널은 대상 미확인으로 남깁니다. PSK·장비 설정은 조회하지 않습니다.
+함께 수집합니다. 구성도는 VPN 연결과 확인된 CPE를 표시합니다. 관측한 터널 상태·라우팅 방식·정적 경로는 인벤토리에 남습니다. 범위 밖 CPE와 DRG는 대상 미확인으로 표시합니다.
 
 가상 데이터 재현:
 ```sh
@@ -174,8 +187,7 @@ Attachment 상자·이름·경계는 본문과 정보 페이지에서
 연결하고, 연결선 메타데이터에 그 Attachment ID와 API 필드를 보존합니다.
 RPC 소속 선 등과 중복되면 한 선으로 표현하되 모든 근거를 유지합니다.
 
-VCN은 DRG 왼쪽, IPSec은 오른쪽, Remote Peering은 위쪽에 배치합니다. 여러
-DRG에도 각각 적용하며 서비스 소속이나 VCN 간 전이 통신을 추론하지 않습니다.
+첫 리전은 VCN을 DRG 왼쪽, VPN을 오른쪽에 배치합니다. 인접 리전은 양쪽을 바꿉니다. Remote Peering은 DRG 위에 배치합니다.
 대상이 범위 밖이거나 확인되지 않으면 `대상 미확인`으로 유지합니다.
 실제 OCI Attachment를 삭제하거나 IAM 정책을 변경하는 작업은 하지 않습니다.
 기존 Attachment 표시용 저장 배치는 `--reuse-layout` 없이 다시 생성하세요.
@@ -183,9 +195,7 @@ DRG에도 각각 적용하며 서비스 소속이나 VCN 간 전이 통신을 �
 `validation.json.routing_quality.network_edge_crossings`는 네트워크와 관련된
 선 사이의 교차·접촉 수, `network_overlap_length`는 겹친 길이(페이지 좌표)
 입니다. 실제 공통 끝점 접속 구간과 역방향 같은 끝점 쌍은 제외합니다.
-DRG 포트 대안과 최대 두 번의 배선 재검토로 교차·겹침을 줄이지만 전체 최적
-배치나 트래픽 도달성을 보장하지 않습니다. 원본 리소스 위치는 AI 계획대로
-유지하며, 실패 시 임의 배치로 대체하지 않습니다.
+배선 품질은 `validation.json`에서 확인합니다. AI 후보가 모두 배치 검증을 통과하지 못하면 CLI가 이 상태를 알리고 공통 로컬 배치로 생성합니다.
 
 가상 예제:
 ```sh
@@ -193,18 +203,10 @@ oci-lenz sample --scenario drg-centered --output "$HOME/oci-lenz-validation/dire
 oci-lenz draw --snapshot "$HOME/oci-lenz-validation/direct-drg/snapshot.json" --output "$HOME/oci-lenz-validation/direct-drg/diagrams"
 ```
 
-### IPSec VPN 내부 터널 표시
+<a name="ipsec-vpn-내부-터널-표시"></a>
+### IPSec VPN 연결 표시
 
-IPSec 연결은 실제 이름을 제목으로 가진 편집 가능한 VPN 컨테이너로 표시합니다.
-`ListIPSecConnectionTunnels` 요청 범위로 확인된 터널만 그 VPN 안에 배치하며,
-각 터널 이름·IP를 유지합니다. 같은 IP나 이름으로 소속을 추론하지 않습니다.
-DRG와 CPE는 컨테이너 밖에 두고 기존 API 근거의 선으로 연결합니다.
-
-컨테이너를 이동하면 소속 터널도 함께 이동하고, 터널은 개별 편집할 수 있습니다.
-소속 관계를 보여주는 중복 화살표는 숨기지만 원본 API 관계와 연결선 메타데이터는
-보존합니다. 터널이 0개인 알려진 VPN도 이름 있는 빈 박스로 표시하며 조회 실패와
-0건의 구분은 coverage.json에 남습니다. 소속 VPN이 범위 밖이면 가짜 컨테이너를
-만들지 않고 터널과 대상 미확인을 유지합니다. 기존 VPN 저장 배치는 재생성하세요.
+IPSec 연결마다 편집 가능한 VPN 박스 하나를 표시합니다. 확인된 API 관계에 따라 DRG → VPN → CPE로 연결합니다. 터널의 관측 정보는 인벤토리에 남으며, 조회 실패와 0건은 `coverage.json`에서 구분할 수 있습니다.
 
 ### FastConnect
 
@@ -421,17 +423,7 @@ python scripts/validate_scenarios.py --ai --case edge-waf --output /tmp/oci-lenz
 
 ### 백엔드셋 하단 상태 표시
 
-- 백엔드 등록 0개(조회 성공): 백엔드셋만 표시한다.
-- LB의 등록된 백엔드 리소스를 식별하지 못함: Set 하단에 `백엔드 대상 미확인 (N)`.
-- NLB의 등록 백엔드: VM IP가 유일하게 일치하면 VM에 연결하고, 그 외에는 Set 인접 IP 태그로 표시한다.
-- 백엔드 목록 조회 실패: `백엔드 조회 불가`.
-- 기존 빈 스냅샷에 조회 상태가 없음: `백엔드 조회 상태 미확인`.
-
-표시는 백엔드셋 도형 자체의 네이티브 라벨에 포함되므로 외부에 별도 배치되지
-않는다. 알려진 대상의 화살표와 모든 원본 관계 근거는 보존한다. 이 변경은
-카드 높이와 배치 서명을 바꾸므로 이전 `skill-layout.json`을 재사용하지 말고
-같은 스냅샷에서 새 배치를 생성한다. 상태를 새로 확인하려는 경우에만 collect를
-재수행하며, 구성도 변경 자체에는 OCI 재조회가 필요하지 않다.
+확인된 백엔드에 연결할 수 없는 등록은 같은 Backend Set의 라벨에 IP 또는 미확인 상태로 표시합니다. 성공한 빈 목록은 `등록 없음`, 조회 실패는 `백엔드 조회 불가`, 관측 상태가 없는 기존 스냅샷은 `백엔드 조회 상태 미확인`으로 표시합니다. 저장한 인벤토리로 새 배치를 생성할 수 있습니다.
 
 ### 짧은 경로와 점프 아치
 
@@ -535,7 +527,7 @@ python scripts/validate_scenarios.py --ai --case goldengate --output /tmp/oci-le
 
 - File Storage: AD별 File System/Mount Target, Export와 실제 Subnet/NSG/IP.
   File System은 컴파트먼트 안 VCN 밖, Mount Target은 실제 Subnet에 둔다.
-  ExportSet ID 조인으로 Export 관계를 표시한다. NFS 클라이언트 마운트나
+  ExportSet ID 조인으로 인벤토리의 Export 관계를 보존한다. NFS 클라이언트 마운트나
   Compute의 파일 사용 관계는 조회/추정하지 않는다. Export 경로/옵션은 제외한다.
 - Functions: Application/Function 소속, Application의 모든 Subnet/NSG.
   다중 Subnet Application과 Function은 한 번 표시하며 관측 Subnet ID의 안정된
@@ -556,7 +548,7 @@ Export 목록은 독립적으로 시도한다. 상세 조회 실패 시 목록 �
 
 Oracle 공식 File Storage(10), Functions(2), API Gateway(79) 아이콘을 사용한다.
 Mount Target은 File Storage 심벌을 재사용하며 전용 아이콘이라고 주장하지 않는다.
-Export/Deployment는 편집 가능한 논리 태그다. OSN 영역은 추가하지 않는다.
+Deployment는 편집 가능한 논리 태그다. OSN 영역은 추가하지 않는다.
 
 가상 검증(실제 OCI 조회 없음):
 ```sh
@@ -577,11 +569,8 @@ LB와 NLB 모두 Backend Set의 등록 IP를 수집된 VNIC/Private IP와 같은
 그 관계를 우선 사용할 수 있다. target_id의 보완 조회 성공은 IP 매칭의 필수
 조건이 아니다. 같은 IP가 여러 대상에 있거나 범위 밖이면 임의로 연결하지 않는다.
 
-VM과 일치하지 않아도 등록 Backend는 OCI에 설정된 정상 항목으로 Set 가까이에
-IP 태그와 화살표를 표시한다. `VM 확인 불가`나 개수만 있는 NLB 배지를 붙이지
-않는다. 이 태그의 시각적 기준점은 Set이며 실제 VM Subnet을 주장하지 않는다.
-기존 스냅샷 재렌더링만으로 새 규칙을 적용할 수 있다. 태그 라벨 높이가 달라져
-이전 배치가 거부되면 새 AI 배치를 생성한다. 공유 `--redact`는 IP를 숨긴다.
+수집한 리소스와 일치하지 않는 등록 IP는 Backend Set에 함께 표시합니다.
+`--redact`를 사용하면 해당 IP를 숨깁니다.
 
 IP가 이미 있으면 불필요한 GetPrivateIp/GetVnic/GetInstance를 호출하지 않는다.
 IP가 없는 OCID 등록은 범위 내 읽기 전용 보완 조회가 가능하며, 그 진단은
@@ -638,9 +627,7 @@ Subnet을 확인하지 못하면 확인된 VCN 또는 실제 컴파트먼트에 
 
 기존 Compute 워커는 중복 생성하지 않는다. Node Pool은 네트워크 근거 메타데이터로
 보존하며 별도 프레임/화살표를 만들지 않는다. VCN-native CNI의 Pod Subnet ID가
-같은 VCN의 수집된 Subnet과 정확히 일치하면 해당 Subnet 제목 아래에 공식 OKE
-아이콘이 포함된 `OKE Pods` 배지를 표시한다. Subnet 이름과 CIDR은 유지하며,
-배지는 별도 리소스가 아닌 편집 가능한 역할 표시다.
+같은 VCN의 수집된 Subnet과 정확히 일치하면 제목에 `OKE Pod Subnet` 역할을 표시합니다. Subnet 이름과 CIDR은 유지합니다.
 Flannel, 미확인 Subnet, Virtual Node/Pod/Service/Ingress 등은 추측하지 않는다.
 LB/NLB와 게이트웨이 연결은 기존 실제 백엔드/Route Rule 근거만 사용한다.
 

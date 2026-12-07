@@ -1,0 +1,38 @@
+{
+  "project": "OCI-Lenz",
+  "phase": "84-standard-architecture",
+  "steps": [
+    {
+      "step": 0,
+      "name": "standard-overview",
+      "status": "pending",
+      "ac": [
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-p",
+          "test_standard_overview.py",
+          "-v"
+        ],
+        [
+          "python3",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "tests",
+          "-v"
+        ],
+        [
+          "git",
+          "diff",
+          "--check"
+        ]
+      ]
+    }
+  ]
+}

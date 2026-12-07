@@ -115,6 +115,22 @@ Existing snapshots must be recollected for fields not previously stored.
 Backend fanout shares a clear trunk only within one Backend Set; native evidence
 edges are never merged. Mixed-direction layouts retain individual clear routes.
 
+<a name="standard-overview"></a>
+## Standard diagrams and per-VCN generation
+
+New layouts use the same rules for all profiles. Each LB or NLB sits to the left of its Backend Sets. Up to three sets show arrows to uniquely identified backends. At four or more sets, the registered IPs appear inside their sets. Gateway deployments use the same compact layout and name their configured targets, including a uniquely observed Object Storage bucket from a recognized PAR. Collection retains a bucket fingerprint, with the PAR token, path and query omitted. File Systems appear in the compartment outside VCNs, and Mount Targets in their observed subnets. The diagram omits Export cards.
+
+The overview uses OCI region, VCN and subnet styling. RPC peers share one dashed connector, with the neighboring region's network layout mirrored. A confirmed OKE Pod Subnet uses a role line in its header. [OCI Architecture Diagram Toolkit](https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm)
+
+```sh
+oci-lenz draw \
+  --snapshot "$HOME/oci-lenz-private/inventory/snapshot.json" \
+  --output "$HOME/oci-lenz-private/diagrams" \
+  --per-vcn
+```
+
+The command writes one Draw.io and PNG pair under `<output>/<region>/<vcn>/`. For an unredacted run, each folder contains a scoped `snapshot.json` that can be used with its own `--reuse-layout` in a separate draw command. Replaying a compatible earlier layout preserves its original presentation. Draw again without `--reuse-layout` to apply the current standard.
+
 ## Service presentation and visual review
 
 Use explicit service groups when a business service spans multiple VCNs. The app
@@ -376,7 +392,7 @@ are separate from any deployment/IAM changes; this app performs neither.
 <a name="ipsec-vpn"></a>
 ### Site-to-Site IPSec VPN
 
-The standard `collect` and `draw` commands collect and render CPEs, IPSec connections and their tunnels in the selected scope. Captions show observed CPE and VPN gateway names and IPs. The index retains status, routing mode and static routes. Out-of-scope CPEs/DRGs and unavailable tunnel details remain unresolved. `UP` is a configuration state. Collection omits shared secrets and device configuration.
+The collector records CPEs, IPSec connections and their tunnels in the selected scope. The overview shows the connection, and the inventory retains observed tunnel status and routing information. Out-of-scope CPEs/DRGs and unavailable tunnel details remain unresolved. `UP` is a configuration state. Collection omits shared secrets and device configuration.
 
 ```sh
 oci-lenz sample --scenario ipsec-vpn --output "$HOME/oci-lenz-validation/ipsec-vpn"
@@ -388,7 +404,7 @@ oci-lenz draw --snapshot "$HOME/oci-lenz-validation/ipsec-vpn/snapshot.json" --o
 
 The diagram connects the DRG to the network endpoint recorded by each Attachment. The attachment ID and API fields survive in edge metadata. Where the same endpoints already have an RPC ownership edge, one visible edge can carry both sources of evidence. Attachment boxes, names and boundaries are omitted on both pages. Existing snapshots still work. Regenerate older attachment-based layouts without `--reuse-layout`.
 
-Place VCNs left of their DRG, IPSec branches to its right and Remote Peering above it. Apply the directions to each DRG. Unknown and out-of-scope endpoints stay unresolved. `validation.json.routing_quality.network_edge_crossings` counts contacts or crossings. `network_overlap_length` measures shared length in page units. Shared endpoints and inverse references to the same endpoints are excluded. Alternate ports and up to two routing refinements respect the selected AI coordinates.
+The first region places VCNs left of the DRG and VPN connections to its right. The adjacent region exchanges the two sides. Remote Peering stays above the DRG. Unknown and out-of-scope endpoints stay unresolved. `validation.json.routing_quality.network_edge_crossings` counts contacts or crossings. `network_overlap_length` measures shared length in page units. Shared endpoints and inverse references to the same endpoints are excluded. Check `validation.json` for routing quality. If all AI candidates fail geometry checks, the CLI reports the rejection and uses the standard local layout.
 
 ```sh
 oci-lenz sample --scenario drg-centered --output "$HOME/oci-lenz-validation/direct-drg"
@@ -396,9 +412,9 @@ oci-lenz draw --snapshot "$HOME/oci-lenz-validation/direct-drg/snapshot.json" --
 ```
 
 <a name="ipsec-vpn-내부-터널-표시"></a>
-### Tunnels inside IPSec VPN containers
+### IPSec VPN connection view
 
-Each editable VPN container uses the real connection name. It contains the tunnel tags returned for that connection by `ListIPSecConnectionTunnels`, with observed names and IPs. DRG and CPE stay outside and connect through evidenced edges. Moving the container moves its child tags. Native ownership evidence remains in XML even when ownership arrows are hidden. A known VPN with no tunnel records stays visible. Check `coverage.json` to distinguish a failed listing from an empty one. Out-of-scope VPNs remain unresolved. Regenerate layouts created for an earlier VPN representation.
+Each IPSec connection uses one editable VPN box. Observed API relationships connect DRG → VPN → CPE. Tunnel details remain in the inventory. Check `coverage.json` to distinguish failed and empty listings.
 
 ### FastConnect
 
@@ -486,7 +502,7 @@ New layouts guide unresolved targets toward their source and align parallel bran
 <a name="백엔드셋-하단-상태-표시"></a>
 ### Backend-set status labels
 
-Successful empty listings show the Backend Set alone. An unresolved classic LB backend adds an unresolved count to its native set label. An NLB registration without a unique VM match uses an adjacent IP tag. Failed listings show backend data unavailable, and legacy missing status is labeled unknown. Known arrows and evidence remain. A changed label footprint requires a fresh layout, while new collection is required to refresh the status.
+When a registration cannot be attached to a verified endpoint, the same Backend Set shows its IP or unresolved status. Empty results, failed listings and older snapshots without listing status have separate labels. Use the existing inventory to generate a fresh layout.
 
 <a name="짧은-경로와-점프-아치"></a>
 ### Short paths and line jumps
@@ -531,7 +547,7 @@ The standard collector uses the same region, compartment and local profile. Reco
 - Functions reads application/function membership and actual application subnet and NSG IDs. Multi-subnet resources appear once using a stable anchor. Collection excludes code, environment, images, config and invocation URLs.
 - API Gateway reads observed gateway IP/subnet/NSG, deployment ownership and configured Function or HTTP targets, including Dynamic Routing choices. HTTP retains safe host/port fields. It omits credentials, paths, queries, headers and policies. The graph connects a uniquely observed private endpoint in the gateway VCN or a uniquely observed public endpoint. Other references remain unresolved without DNS.
 
-Successful empty listings remain distinct from failures. Availability-domain failure can skip file-system and mount-target lists while export listing is independent. Detail failure preserves the summary and exposes `detail_status`, `backends_status` or `address_status`. File Storage, Functions and Gateway use official icons. Mount Target reuses the File Storage icon. Exports and deployments use editable tags.
+Successful empty listings remain distinct from failures. Availability-domain failure can skip file-system and mount-target lists while export listing is independent. Detail failure preserves the summary and exposes `detail_status`, `backends_status` or `address_status`. File Storage, Functions and Gateway use official icons. Mount Target reuses the File Storage icon. Deployments use editable tags. Export evidence remains in the inventory.
 
 - [IAM](../IAM.md#file-storage--api-gateway--oci-functions)
 
@@ -548,7 +564,7 @@ oci-lenz draw --snapshot /tmp/oci-lenz-app-snapshot/snapshot.json --output /tmp/
 <a name="lb와-nlb의-백엔드-연결"></a>
 ## LB and NLB backend connections
 
-Registered backend IPs resolve to a unique observed VNIC or supported endpoint in the same VCN. A matching NLB `target_id` can establish a stronger exact identity. Duplicate or out-of-scope addresses stay unresolved. An unmatched NLB registration appears as an IP tag adjacent to its Backend Set, while `--redact` hides the address. Regenerate when its label footprint invalidates a saved layout.
+Registered backend IPs resolve to a unique observed VNIC or supported endpoint in the same VCN. A matching NLB `target_id` can establish a stronger exact identity. Duplicate or out-of-scope addresses stay unresolved. An unmatched registration appears inside its Backend Set, and `--redact` hides the address. Regenerate when its label footprint invalidates a saved layout.
 
 A registration that already provides an IP skips unnecessary detail reads. An OCID registration without an IP can use scoped read-only lookups. Results are recorded in `target_resolution_status` and `target_resolution_stage`. Original registration ID/IP/port and evidence remain. Raw responses, credentials, instance metadata and userdata are excluded.
 
@@ -568,7 +584,7 @@ Quality v6 reports `unused_boundary_area_ratio` and `design_feedback.unused_boun
 
 Read the selected cluster and node-pool network fields through List/Get operations. Use official icon 74 to show the cluster's OKE API endpoint and observed IP in its endpoint subnet. If the subnet is unresolved, use the known VCN or compartment. The diagram models the API endpoint, with no claim about physical control-plane placement. Persist only IPv4/IPv6 addresses from endpoint URLs.
 
-Existing Compute workers stay unique and node pools provide evidence without frames or arrows. A VCN-native CNI Pod subnet gets an editable `OKE Pods` badge only when its exact subnet ID and VCN match the collected inventory. Keep its name and CIDR. Flannel, unresolved subnets, virtual nodes, pods, Services and Ingress are outside this depiction. Backend and route links follow their own API evidence. Recollect to add the OKE metadata. Test with `oci-lenz sample --scenario oke --output /tmp/oci-lenz-oke`.
+Existing Compute workers stay unique and node pools provide evidence without frames or arrows. A VCN-native CNI Pod subnet gets an `OKE Pod Subnet` line in its header when its exact subnet ID and VCN match the collected inventory. The header keeps its name and CIDR. Flannel, unresolved subnets, virtual nodes, pods, Services and Ingress are outside this depiction. Backend and route links follow their own API evidence. Recollect to add the OKE metadata. Test with `oci-lenz sample --scenario oke --output /tmp/oci-lenz-oke`.
 
 <a name="조회-범위-밖-remote-peering-리전-표시"></a>
 ## Remote Peering references outside collection scope

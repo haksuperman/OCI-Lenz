@@ -19,11 +19,11 @@ def collect_regional_services(call,add,snapshot,compartment):
             bucket_id=getattr(detail,'id',None)
             # ListBuckets has no OCID. Preserve visible summary on GetBucket denial
             # with an explicitly non-OCID stable identity, never invent an OCID.
+            fingerprint=bucket_fingerprint(snapshot['scope']['region'],namespace,bucket.name)
             if not bucket_id:
-                identity=json_identity(snapshot['scope']['region'],namespace,bucket.name)
-                bucket_id='bucket-summary:'+hashlib.sha256(identity).hexdigest()
+                bucket_id='bucket-summary:'+fingerprint
             obj=SimpleNamespace(id=bucket_id,name=bucket.name,compartment_id=getattr(bucket,'compartment_id',None) or compartment)
-            add(obj,'object_storage_bucket',deployment_scope='regional',identity_status='ocid' if getattr(detail,'id',None) else 'list_summary')
+            add(obj,'object_storage_bucket',bucket_fingerprint=fingerprint,deployment_scope='regional',identity_status='ocid' if getattr(detail,'id',None) else 'list_summary')
     else:
         snapshot['coverage'].append({'region':snapshot['scope']['region'],'compartment':compartment,
             'service':'object_storage','api':'list_buckets','status':'skipped','reason':'namespace_unavailable'})
@@ -41,6 +41,10 @@ def collect_regional_services(call,add,snapshot,compartment):
             if kind in DEVOPS_MODELS:fields['project_id']=getattr(obj,'project_id',None)
             if kind=='devops_deploy_environment':fields['environment_type']=getattr(obj,'deploy_environment_type',None)
             add(obj,kind,**fields)
+
+
+def bucket_fingerprint(region,namespace,bucket):
+    return hashlib.sha256(json_identity(region,namespace,bucket)).hexdigest()
 
 
 def json_identity(*parts):

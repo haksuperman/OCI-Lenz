@@ -17,6 +17,25 @@ SCHEMA={'type':'object','properties':{
     'routes':{'type':'array','items':{'type':'object','properties':{'id':{'type':'string'},'points':{'type':'array','items':POINT}},'required':['id','points'],'additionalProperties':False}}},'required':['placements','routes'],'additionalProperties':False}
 
 
+class LayoutRejected(ValueError):
+    """Every candidate failed deterministic geometry checks."""
+
+
+def standard_layout_instructions(scene):
+    if 'standard_layout' not in scene['request']:
+        return ''
+    return ('Standard overview rules override generic spacing and legacy tunnel guidance. '
+            'Use each owner_rows entry as one compact left-to-right band: the owner is '
+            'on the left and the supplied children stack immediately to its right, below '
+            'its icon center. Start the next owner below the previous band. '
+            'Keep only the supplied backend edges and treat inline backend notes as '
+            'part of their cards. Draw each VPN as one connection box with no tunnel cards. '
+            'Keep VPN and DRG outside VCNs. For mirrored DRG groups, place VCNs to the right '
+            'and VPNs to the left. Use the opposite directions in other regions. '
+            'Keep the supplied regional frames in order, with RPC above each side. '
+            'Arrange unrelated CPEs together as individual cards. ')
+
+
 class AIConfigurationError(ValueError):
     """Only static, credential-free configuration guidance is allowed here."""
 
@@ -111,7 +130,7 @@ def design(scene,references,provider='codex',model=None,timeout=600):
                'Do not reserve lanes or empty space for omitted items. Pack empty subnets as compact labeled boxes. '
                'Focus on readable LB/backend flows and actual named compute under VCN/subnet boundaries. '
                if scene.get('view')=='overview' else 'This is the optional full network-detail view. ')
-    prompt=instructions+'\n'+task+view_task+json.dumps(scene['request'])
+    prompt=instructions+'\n'+task+view_task+standard_layout_instructions(scene)+json.dumps(scene['request'])
     previous=None;issues=[]
     for attempt in range(3):
         correction='' if not attempt else '\nRepair the previous layout. Fix these geometry issues without dropping items: '+json.dumps(issues)+'\nPrevious: '+json.dumps(previous)
@@ -123,4 +142,4 @@ def design(scene,references,provider='codex',model=None,timeout=600):
             result['version']=2;result['scene_signature']=scene['signature'];result['provider']=provider;result['model']=model or 'local Codex configuration';result['attempts']=attempt+1
             return result
         previous=result
-    raise ValueError('AI layout rejected after three geometry attempts')
+    raise LayoutRejected('AI layout rejected after three geometry attempts')

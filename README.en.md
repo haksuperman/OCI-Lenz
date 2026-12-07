@@ -148,6 +148,8 @@ Repeat `--region` or `--compartment-id` to select multiple values. Collection re
 
 ## Layout options
 
+New diagrams use the same display rules for every profile. Each LB or NLB with up to three Backend Sets draws connectors to verified backend resources. At four or more sets, each Backend Set lists its registered IPs. Use `--per-vcn` for one diagram per VCN. [Per-VCN generation and display rules](docs/en/USAGE.md#standard-overview)
+
 `draw` provides the AI with a default reference image created from synthetic data. Store other reference images outside the repository and pass their directory with `--references /path/to/sanitized-images`. Use `--groups` to supply a group JSON file for service panels spanning multiple VCNs. By default the diagram uses OCI compartment membership and observed relationships.
 
 During PNG generation, the AI reviews a masked preview and can propose one revision by default. The app checks connector crossings, overlaps, spacing and resource positions. It records remaining issues as `needs_review` in `visual-review.json`. Set `--review-rounds 0` to skip the visual review. [Layout quality and repeatability](docs/en/USAGE.md#배치-품질과-반복-신규-생성-검증)

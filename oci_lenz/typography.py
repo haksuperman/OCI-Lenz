@@ -49,9 +49,12 @@ def card_metrics(resource,width):
     badge=wrap_text(resource.get('backend_badge',''),width-16,10)
     badge_connector=bool(badge) and resource.get('backend_badge','').startswith('백엔드 대상 미확인')
     badge_height=(10 if badge_connector else 2)+14*len(badge.splitlines()) if badge else 0
-    label_height=name_height+(2+detail_height if details else 0)+badge_height
+    note_title,note_lines=resource.get('overview_note',('',[]))
+    note=wrap_text('\n'.join(note_lines),width-26,10) if note_lines else ''
+    note_height=22+14*len(note.splitlines()) if note else 0
+    label_height=name_height+(2+detail_height if details else 0)+badge_height+note_height
     return {'name':name,'details':details,'badge':badge,'badge_height':badge_height,'badge_connector':badge_connector,'name_height':name_height,'detail_height':detail_height,
-            'label_top':top,'label_height':label_height,'icon_width':iw,'icon_height':ih,
+            'label_top':top,'label_height':label_height,'note_title':note_title,'note':note,'icon_width':iw,'icon_height':ih,
             'height':math.ceil(top+label_height+(8 if ih else 6))}
 
 
@@ -71,6 +74,8 @@ def style_card(root,cell,resource,width):
     if metrics['badge']:
         if metrics['badge_connector']:label+='<div style="font-size:10px;line-height:10px;color:#7C6A50">↓</div>'
         label+='<div style="font-size:10px;line-height:14px;color:#7C6A50">'+value(metrics['badge'])+'</div>'
+    if metrics['note']:
+        label+='<div style="border:1px solid #72949E;background:#FFFFFF;margin-top:4px;font-size:10px;line-height:14px;padding:2px"><b>'+value(metrics['note_title'])+'</b><br>'+value(metrics['note'])+'</div>'
     cell.set('value',label)
     text_widths=[text_width(line,12) for line in metrics['name'].split('\n')]
     text_widths.extend(text_width(line,10) for line in metrics['details'].split('\n'))

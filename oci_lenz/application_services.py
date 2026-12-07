@@ -1,6 +1,7 @@
 """Read-only File Storage, API Gateway and Functions metadata and evidence."""
 from types import SimpleNamespace as N
-from urllib.parse import urlsplit
+import re
+from urllib.parse import unquote,urlsplit
 from .managed_data import address
 from .edge_waf import origin_host
 
@@ -70,6 +71,32 @@ def collect_functions(call,add,compartment):
                 application_evidence='FunctionSummary.application_id' if actual else 'ListFunctions.application_id request filter',lifecycle_state=getattr(fn,'lifecycle_state',None))
 
 
+def object_storage_bucket_reference(url):
+    # PAR paths are credentials. Extract a static bucket identity in memory.
+    from .regional_services import bucket_fingerprint
+    if not isinstance(url,str):
+        return None
+    try:
+        parsed=urlsplit(url)
+        host=parsed.hostname or ''
+    except ValueError:
+        return None
+    if parsed.scheme!='https' or parsed.username is not None:
+        return None
+    endpoint=re.fullmatch(r'(?:(?P<namespace>[a-z0-9-]+)\.)?objectstorage\.(?P<region>[a-z0-9]+(?:-[a-z0-9]+){2,})\.(?:oraclecloud\.com|oci\.customer-oci\.com)',host)
+    if endpoint is None:
+        return None
+    bucket=re.match(r'^/(?:p/[^/]+/)?n/([^/]+)/b/([^/]+)(?:/o(?:/|$)|/?$)',parsed.path)
+    if bucket is None:
+        return None
+    namespace,name=(unquote(part) for part in bucket.groups())
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,256}',namespace) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,256}',name):
+        return None
+    if endpoint['namespace'] and endpoint['namespace']!=namespace:
+        return None
+    return bucket_fingerprint(endpoint['region'],namespace,name)
+
+
 def backend_references(backend,unsupported,depth=0):
     if backend is None:return []
     kind=getattr(backend,'type',None)
@@ -78,7 +105,12 @@ def backend_references(backend,unsupported,depth=0):
         url=getattr(backend,'url',None);host=origin_host(url)
         try:port=urlsplit(url).port if isinstance(url,str) else None
         except ValueError:port=None
-        return [{'type':kind,'host':host,'port':port,'evidence':'Deployment.specification.routes[].backend.url (sanitized host only)'}]
+        reference={'type':kind,'host':host,'port':port,'evidence':'Deployment.specification.routes[].backend.url (sanitized host only)'}
+        fingerprint=object_storage_bucket_reference(url)
+        if fingerprint:
+            reference['bucket_fingerprint']=fingerprint
+            reference['evidence']='Deployment.specification.routes[].backend.url (Object Storage bucket fingerprint)'
+        return [reference]
     if kind=='DYNAMIC_ROUTING_BACKEND' and depth<16:
         refs=[]
         for entry in getattr(backend,'routing_backends',None) or []:
@@ -128,8 +160,12 @@ def api_backend_targets(resource,resources):
             key=ref.get('function_id')
             if key and (key not in nodes or nodes[key]['kind']=='function'):target=key
         elif ref.get('type')=='HTTP_BACKEND':
+            fingerprint=ref.get('bucket_fingerprint')
             ip=address(ref.get('host'));matches=set()
-            if ip:
+            if fingerprint:
+                matches={r['id'] for r in resources if r['kind']=='object_storage_bucket' and
+                         (r.get('bucket_fingerprint')==fingerprint or r['id']=='bucket-summary:'+fingerprint)}
+            elif ip:
                 for r in resources:
                     scope=r.get('vcn_id') or nodes.get(r.get('subnet_id'),{}).get('vcn_id')
                     if r['kind']=='vnic' and nodes.get(r.get('instance_id'),{}).get('kind')=='compute':
@@ -138,8 +174,12 @@ def api_backend_targets(resource,resources):
                         subnets=r.get('subnet_ids') or [r.get('subnet_id')]
                         vcns={nodes.get(s,{}).get('vcn_id') for s in subnets}
                         if any(address(a.get('ip_address'))==ip and (a.get('is_public') is True or (vcn is not None and vcn in vcns)) for a in r.get('ip_addresses',[]) if isinstance(a,dict)):matches.add(r['id'])
-                if len(matches)==1:target=next(iter(matches))
-            evidence+=' → unique observed public endpoint or same-VCN VNIC/LB IP' if target else ' → unresolved configured backend'
+            if len(matches)==1:
+                target=next(iter(matches))
+            if target:
+                evidence+=' → unique observed Object Storage bucket' if fingerprint else ' → unique observed public endpoint or same-VCN VNIC/LB IP'
+            else:
+                evidence+=' → unresolved configured backend'
         target=target or ('api-backend:'+resource['id']+':'+str(i))
         results.setdefault(target,set()).add(evidence)
     return [(target,'; '.join(sorted(evidence))) for target,evidence in sorted(results.items())]
