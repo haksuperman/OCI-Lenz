@@ -88,8 +88,9 @@ def icon_extent(kind):
     return float(g.get('width')),float(g.get('height'))
 
 def architecture_filename(snapshot, *, redacted=False):
-    """Name the output pair using the local date and a portable tenancy name."""
-    name = snapshot['scope'].get('tenancy_name')
+    """Name the output pair using the local date and a portable scope name."""
+    scope = snapshot['scope']
+    name = scope.get('view_vcn_name') or scope.get('tenancy_name')
     if redacted:
         name = 'redacted-tenancy'
     elif isinstance(name,str):

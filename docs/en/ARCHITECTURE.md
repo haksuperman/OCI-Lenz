@@ -14,7 +14,7 @@ reference image. `ai.py` invokes per-user Codex login or the OpenAI Responses
 API and requests complete absolute rectangles/edge waypoints under aliases.
 `architecture.py` applies these coordinates directly, retains local real labels,
 adds the information index and verifies evidence/geometry. Invalid geometry
-receives up to two model repairs, without silent deterministic fallback. Saved
+receives up to two model repairs. If fresh candidates fail geometry checks, the CLI reports the rejection and uses its standard local layout. Saved
 plans are bound to inventory IDs/label footprints. CLI remains the interface;
 no credential registration service is added.
 
@@ -533,22 +533,11 @@ placement needs a fresh AI layout, not a hidden local repacking pass.
 
 ## Backend-owned unresolved status
 
-LB/NLB collectors persist `backends_status=ok|unavailable` independently from the
-allowlisted backend list. A successful empty list creates no invented endpoint.
-Legacy empty lists without status cannot establish successful zero collection.
-`diagram_graph` derives a local `backend_badge` without mutating canonical graph
-or inventory. For classic LB, count unresolved configured backend entries per Set, including
-mixed known/unknown sets. The overview scene omits backend-only
-unknown targets from AI placement and hide unresolved backend edges in native XML.
-Other uses of an unknown node, such as peering, remain independently represented.
-
-The badge is part of the Set's one editable native label and measured footprint:
-its proximity is guaranteed locally, not an AI distance suggestion. A short down
-marker inside the label associates unresolved configured targets with the Set;
-failed/unknown collection status uses plain text without an invented target arrow.
-No extra resource, OCI parent membership, or API relationship is created. Hidden
-native endpoints/edges and original backend fields remain intact. Changed label
-footprints require a new AI layout; old signed plans are rejected normally.
+LB and NLB collectors store listing status separately from the registered backends.
+The standard overview places verified backend arrows for owners with up to three
+Backend Sets. When an owner has four or more sets, each set lists its registered IPs.
+Unresolved registrations and listing states use the same editable Set card.
+The canonical resource graph and original registrations preserve the evidence.
 
 ## Short routes and explicit line jumps
 
@@ -687,9 +676,10 @@ extracts configured Function IDs and sanitized HTTP host/port only, with bounded
 depth and unsupported coverage. No DNS or data-plane invocation occurs.
 HTTP private addresses match unique observed VNIC/compute or LB/NLB endpoints in the
 Gateway VCN; observed public endpoints require global uniqueness in the snapshot.
-Unresolved endpoints retain canonical unknowns and participate in shared routing.
-Logical Export/Deployment tags use native labels; Functions share official service
-art, and Mount Target explicitly reuses File Storage art. Owner-derived placement
+Deployment cards list their configured targets and unresolved states. A recognized OCI
+Object Storage URL can associate a uniquely observed bucket through its fingerprint.
+Export membership stays in the inventory. Functions use official service icons, and
+Mount Target reuses the File Storage icon. Owner-derived placement
 is a visual anchor, not an invented runtime subnet. All Application subnet edges
 remain in the graph and index. All new shapes use existing alias-only AI layout,
 local labels/redaction, deterministic replay, connector and PNG export paths.
@@ -757,11 +747,9 @@ roles are re-applied on a display copy after merging selected compartments.
 No out-of-scope traversal, kubeconfig, Kubernetes API, hostnames, tags, OIDC, SSH
 or node metadata is persisted. List/Get failures and scope conflicts remain coverage.
 
-Confirmed Pod Subnets use a native editable rounded `OKE Pods` badge with the
-official OKE glyph in the reserved header row. Keep actual subnet name/CIDR and
-API membership; this annotation creates no inventory node or traffic edge. Routing
-and quality treat its full rectangle as a title obstacle. Saved scene signatures
-and resource placements remain compatible.
+Confirmed Pod Subnets show an `OKE Pod Subnet` line in the editable header. The
+header keeps the subnet name and CIDR. The renderer accounts for the extra line
+when measuring the title.
 
 `remote_regions.project` decorates only unresolved RPC peer targets with consistent,
 valid foreign `peer_region_name` evidence. Canonical inventory/edges are unchanged.

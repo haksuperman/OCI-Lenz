@@ -148,6 +148,8 @@ oci-lenz draw \
 
 ## 배치 옵션
 
+새 구성도에는 모든 프로필에 공통 표시 규칙이 적용됩니다. LB/NLB의 Backend Set이 3개 이하면 확인된 백엔드에 연결선을 그립니다. 4개 이상이면 각 Backend Set 안에 등록 IP를 표시합니다. `--per-vcn`으로 VCN별 구성도를 생성할 수 있습니다. [VCN별 생성과 표시 규칙](docs/USAGE.md#standard-overview)
+
 기본 `draw`는 고객사 정보가 없는 참고 이미지를 AI에 제공합니다. 별도 참고 사진은 저장소 밖에 두고 `--references /path/to/sanitized-images`로 지정하세요. 여러 VCN을 서비스 단위로 묶으려면 `--groups`에 그룹 JSON을 지정하세요. 기본 그룹은 API 컴파트먼트와 확인된 관계를 사용합니다.
 
 PNG 생성 시 AI는 마스킹한 미리보기로 배치 품질을 검토합니다. 기본 수정 횟수는 최대 한 번이며, 코드가 연결선 교차·겹침·간격과 리소스 배치를 검증합니다. 측정된 문제가 남으면 `visual-review.json`에 검토 필요 상태가 기록됩니다. `--review-rounds 0`으로 시각 검토를 생략할 수 있습니다. [상세 배치 검증 안내](docs/USAGE.md#배치-품질과-반복-신규-생성-검증)

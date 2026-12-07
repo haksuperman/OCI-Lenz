@@ -5,6 +5,7 @@ import hashlib
 import xml.etree.ElementTree as E
 from .diagram_model import diagram_graph as graph
 from .display import scope_title
+from . import standard_overview
 from .typography import card_metrics,style_card,header_metrics,wrap_text,text_width
 
 from .regional_services import REGIONAL_KINDS
@@ -32,6 +33,15 @@ def compact_snapshot(snapshot):
             prefixes=('Private: ','Public: ','IP: ','Customer: ','Oracle: ')+(('OKE API Endpoint','OKE Cluster') if r['kind']=='oke_cluster' else ())
             selected=[value for value in selected if value.startswith(prefixes)]
         r['display_details']=list(selected)
+    if standard_overview.enabled(snapshot):
+        nodes,edges=graph(snapshot)
+        _,_,_,notes=standard_overview.project(snapshot,nodes,edges)
+        for r in result['resources']:
+            if r['id'] in notes:
+                r['overview_note']=notes[r['id']]
+                r.pop('backend_badge',None)
+            if r['kind']=='subnet' and r.get('oke_pod_cluster_ids'):
+                r['display_details']=['OKE Pod Subnet' if v=='OKE Pod network' else v for v in r['display_details']]
     return result
 
 
@@ -46,7 +56,10 @@ def make_scene(snapshot,view='overview'):
     cells={c.get('id'):c for c in root}
     nodes,edges=graph(snapshot)
     compact_nodes,_=graph(compact)
+    standard=standard_overview.enabled(snapshot)
+    policy_hidden,suppressed,peers,_=standard_overview.project(snapshot,nodes,edges) if standard else (set(),set(),set(),{})
     hidden={k for k,r in nodes.items() if (r['kind'] in ('vnic','route','nsg') or (r['kind']=='db_node' and nodes.get(node_owner(r),{}).get('kind') in DB_SYSTEMS))}
+    hidden.update(policy_hidden)
     backend_unknowns={e['target'] for e in edges if e['kind']=='backend' and nodes[e['target']]['kind']=='unknown'}
     hidden|={k for k in backend_unknowns if all(e['kind']=='backend' for e in edges if e['target']==k)}
     display_targets={}
@@ -59,7 +72,7 @@ def make_scene(snapshot,view='overview'):
             parents.append('1');p=cells[target].get('parent')
             while p not in parents:p=cells[p].get('parent')
             c.set('parent',p)
-    flow_nodes={key for e in edges if e['kind'] in OVERVIEW_EDGE_KINDS and e['source'] not in hidden and e['target'] not in hidden for key in (e['source'],e['target'])}
+    flow_nodes={key for i,e in enumerate(edges) if i not in suppressed and e['kind'] in OVERVIEW_EDGE_KINDS and e['source'] not in hidden and e['target'] not in hidden for key in (e['source'],e['target'])}
     hidden|={k for k,r in nodes.items() if r['kind']=='unknown' and k not in flow_nodes}
     for k in hidden:
         if k in cells:
@@ -75,6 +88,8 @@ def make_scene(snapshot,view='overview'):
         if kind=='remote_region':kind='region'
         container=kind in ('vcn','subnet','ipsec','cross_connect_group','region','compartment','service_group')
         width=170
+        if standard and kind in ('compute','mount_target') and nodes.get(c.get('parent'),{}).get('kind')=='subnet':
+            width=min(170,max(148,math.ceil(max((text_width(v,10) for v in compact_nodes[key]['display_details']),default=0))+20))
         if kind in GATEWAY_KINDS:
             resource=compact_nodes[key]
             measured=[text_width(resource['name'],12),*[text_width(value,10) for value in resource.get('display_details',[])]]
@@ -102,7 +117,7 @@ def make_scene(snapshot,view='overview'):
         members=[k for k in keys if nodes.get(k,{}).get('kind') in GATEWAY_KINDS and nodes[k].get('vcn_id')==vcn and items[aliases[k]]['parent']==aliases[vcn]]
         members.sort(key=lambda k:(GATEWAY_KINDS.index(nodes[k]['kind']),k))
         if members:gateway_groups.append({'vcn':aliases[vcn],'members':[aliases[k] for k in members],'max_gap':12,'edge_inset':40,'boundary_side':'right'})
-    request={'view':view,'items':items,'edges':[{'id':'e'+str(i),'source':aliases[e['source']],'target':aliases[display_targets.get(i,e['target'])],'kind':e['kind']} for i,e in enumerate(edges) if e['source'] in aliases and display_targets.get(i,e['target']) in aliases and not ((e['kind']=='ipsec_id' and nodes[e['target']]['kind']=='ipsec') or (e['kind']=='cross_connect_group_id' and nodes[e['target']]['kind']=='cross_connect_group'))],'gateway_groups':gateway_groups,'target_aspect_ratio':1.7}
+    request={'view':view,'items':items,'edges':[{'id':'e'+str(i),'source':aliases[e['source']],'target':aliases[display_targets.get(i,e['target'])],'kind':e['kind']} for i,e in enumerate(edges) if i not in suppressed and e['source'] in aliases and display_targets.get(i,e['target']) in aliases and not ((e['kind']=='ipsec_id' and nodes[e['target']]['kind']=='ipsec') or (e['kind']=='cross_connect_group_id' and nodes[e['target']]['kind']=='cross_connect_group'))],'gateway_groups':gateway_groups,'target_aspect_ratio':1.7}
     from .composition import policy
     request['design_policy']=policy()
     from .connector_rules import readability_groups
@@ -113,16 +128,23 @@ def make_scene(snapshot,view='overview'):
     if networks:
         request['network_groups']=networks
         signature_data+=(networks,)
+    if standard:
+        from .standard_layout import add_requirements
+        add_requirements(request)
+        signature_data+=(request['standard_layout'],)
     from .connector_rules import guides
     from .draw import icon_extent
     offsets={a:(8+icon_extent(nodes[k]['kind'])[1]/2 if k+'-icon' in cells else None)
              for k,a in aliases.items() if not items[a]['container']}
     request['connector_guides']=guides({'items':items,'edges':[e for e in request['edges'] if e['kind'] in OVERVIEW_EDGE_KINDS]},offsets)
     signature=hashlib.sha256(repr(signature_data).encode()).hexdigest()
-    return {'view':view,'items':items,'region':aliases['layout-region'],'aliases':aliases,'keys':{v:k for k,v in aliases.items()},'request':request,'signature':signature,'xml':E.tostring(doc,encoding='unicode')}
+    return {'view':view,'items':items,'region':aliases['layout-region'],'aliases':aliases,'keys':{v:k for k,v in aliases.items()},'request':request,'signature':signature,'xml':E.tostring(doc,encoding='unicode'),'suppressed':suppressed,'reciprocal_peers':peers}
 
 
 def seed_plan(scene):
+    if scene['request'].get('standard_layout'):
+        from .standard_layout import seed
+        return seed(scene)
     collected=[k for k,v in scene['items'].items() if v.get('collected_region')]
     if len(collected)>1:
         # Diagnostic only: reuse the existing seed independently inside each
@@ -237,6 +259,9 @@ def check_plan(scene,plan):
             issues.append('gateway cluster '+group['vcn'])
     from .network_layout import direction_issues
     issues.extend(direction_issues(scene,boxes))
+    if scene['request'].get('standard_layout'):
+        from .standard_layout import placement_issues
+        issues.extend(placement_issues(scene,boxes))
     from .connector_rules import alignment_issues,VERSION
     if plan.get('connector_rule_version') in (1,2,3,VERSION):
         issues.extend(alignment_issues(scene['request'].get('connector_guides',[]),plan))
@@ -264,7 +289,13 @@ def apply_plan(snapshot,scene,plan):
     nodes,edges=graph(snapshot)
     compact_nodes=graph(compact_snapshot(snapshot))[0]
     route_map={r['id']:r['points'] for r in plan.get('routes',[])}
+    standard = standard_overview.enabled(snapshot)
+    ownership = {(scene['keys'][child], scene['keys'][row['owner']])
+                 for row in scene['request'].get('standard_layout', {}).get('owner_rows', [])
+                 for child in row['children']}
     for page in doc.findall('diagram'):
+        if standard:
+            page.find('mxGraphModel/root').set('ociStandardOverview','1')
         cells={c.get('id'):c for c in page.iter('mxCell')}
         for key,p in boxes.items():
             if key not in cells:continue
@@ -292,13 +323,19 @@ def apply_plan(snapshot,scene,plan):
         for i,e in enumerate(edges):
             c=cells.get('edge-'+str(i))
             if c is None:continue
-            if ((e['kind']=='backend' and nodes[e['target']]['kind']=='unknown') or cells[e['source']].get('visible')=='0' or cells[c.get('target')].get('visible')=='0' or e['kind'] not in OVERVIEW_EDGE_KINDS):
+            if (i in scene.get('suppressed',()) or (e['kind']=='backend' and nodes[e['target']]['kind']=='unknown') or cells[e['source']].get('visible')=='0' or cells[c.get('target')].get('visible')=='0' or e['kind'] not in OVERVIEW_EDGE_KINDS):
                 c.set('visible','0')
             if e['kind'] in ('route','route_table_id','nsg_ids'):
                 c.set('style',c.get('style')+'textOpacity=0;')
             if e['kind'] in ('ipsec_id','cross_connect_group_id') and nodes[e['target']]['kind'] in ('ipsec','cross_connect_group') and cells[e['source']].get('parent')==e['target']:
                 c.set('visible','0')
-            if e['kind'] in ('lb_id','db_system_id'):c.set('style',c.get('style')+'startArrow=block;endArrow=none;textOpacity=0;')
+            if e['kind'] in ('lb_id','db_system_id') or (standard_overview.enabled(snapshot) and (e['kind']=='api_gateway_id' or (e['kind']=='drg_id' and nodes[e['source']]['kind']=='ipsec'))):
+                c.set('style',c.get('style')+'startArrow=block;endArrow=none;textOpacity=0;')
+            if (e['source'],e['target']) in ownership:
+                c.set('ociOwnershipLane','1')
+            if i in scene.get('reciprocal_peers',()):
+                c.set('style',c.get('style')+'startArrow=block;endArrow=block;dashed=1;')
+                c.set('ociReciprocalRPC','1')
             if e['kind'] in REFERENCES or e['kind']=='vm_cluster_id':c.set('style',c.get('style')+'textOpacity=0;')
             if e['kind'] in ('backend','waf_protection','edge_protection'):c.set('style',c.get('style')+'textOpacity=0;')
             if e['kind'] in ('drg_id','drg_network','peer_id','cpe_id','ipsec_id','gateway_id','cross_connect_mapping','cross_connect_group_id'):
@@ -310,7 +347,8 @@ def apply_plan(snapshot,scene,plan):
                 for point in route_map['e'+str(i)]:E.SubElement(array,'mxPoint',x=str(point['x']-parent['x']),y=str(point['y']-parent['y']))
         cells['notice'].set('value','OCI-Lenz | Architecture\nResource names and observed IPs | Overview: LB/backend flow; information index: complete data')
         from .oke_badges import decorate_pod_subnets
-        decorate_pod_subnets(page.find('mxGraphModel/root'),nodes)
+        if not standard_overview.enabled(snapshot):
+            decorate_pod_subnets(page.find('mxGraphModel/root'),nodes)
         from .vpn_presentation import decorate as decorate_vpn
         decorate_vpn(page.find('mxGraphModel/root'),nodes)
         from .routing import route_native_edges
@@ -319,6 +357,10 @@ def apply_plan(snapshot,scene,plan):
         apply_local_peering_labels(page.find('mxGraphModel/root'),nodes)
         from .vpn_labels import apply_vpn_labels
         apply_vpn_labels(page.find('mxGraphModel/root'),nodes)
+        if standard_overview.enabled(snapshot):
+            for k in boxes:
+                if k in cells:
+                    standard_overview.apply_boundary_style(cells[k],scene['items'][scene['aliases'][k]]['kind'])
     append_information_index(doc,snapshot,nodes)
     return E.tostring(doc,encoding='unicode')
 
@@ -329,7 +371,7 @@ def append_information_index(doc,snapshot,nodes):
     root=E.SubElement(E.SubElement(page,'mxGraphModel',page='0',background='#ffffff'),'root')
     E.SubElement(root,'mxCell',id='0');E.SubElement(root,'mxCell',id='1',parent='0')
     from .diagram_model import diagram_resources
-    resources=diagram_resources(snapshot)
+    resources=standard_overview.index_resources(snapshot,diagram_resources(snapshot))
     if not resources:
         c=E.SubElement(root,'mxCell',id='index-notice',value='No resources in this snapshot. Check coverage.json for collection status.',vertex='1',parent='1',style='text;whiteSpace=wrap;html=0;fontSize=12;align=left;verticalAlign=top;spacing=10;')
         E.SubElement(c,'mxGeometry',x='30',y='30',width='1100',height='54',**{'as':'geometry'})
@@ -436,7 +478,7 @@ def validate_architecture(xml,snapshot):
     validate(E.tostring(doc,encoding='unicode'),compact_snapshot(snapshot))
     rows=index.findall('.//mxCell[@vertex="1"]')
     from .diagram_model import diagram_resources
-    resources=diagram_resources(snapshot)
+    resources=standard_overview.index_resources(snapshot,diagram_resources(snapshot))
     expected={'information-'+str(i) for i in range(len(resources))} if resources else {'index-notice'}
     if len(rows)!=len(expected) or {c.get('id') for c in rows}!=expected:raise ValueError('information index mismatch')
     bottom=0

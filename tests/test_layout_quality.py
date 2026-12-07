@@ -148,16 +148,19 @@ class LayoutQualityTests(unittest.TestCase):
 
     def test_cli_writes_the_retained_plan_and_matching_final_metrics(self):
         from oci_lenz.cli import main
+        snapshot=prepare_display(sample())
+        snapshot['presentation']['standard_overview']=True
+        plan={'version':3,'overview':seed_plan(make_scene(snapshot))}
         response={'acceptable':False,'issues':['excessive_whitespace'],
-                  'revision':self.inflate(self.plan,500)['overview']}
+                  'revision':self.inflate(plan,500)['overview']}
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/'snapshot.json';source.write_text(json.dumps(sample()))
             out=root/'out'
             argv=['oci-lenz','draw','--snapshot',str(source),'--output',str(out)]
-            with patch.object(sys,'argv',argv),patch('oci_lenz.cli.skill_layout',return_value=self.plan),patch('oci_lenz.cli.export'),patch('oci_lenz.visual_review.export_preview',return_value=Path('/tmp/synthetic.png')),patch('oci_lenz.visual_review.request_json',return_value=response),redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+            with patch.object(sys,'argv',argv),patch('oci_lenz.cli.skill_layout',return_value=plan),patch('oci_lenz.cli.export'),patch('oci_lenz.visual_review.export_preview',return_value=Path('/tmp/synthetic.png')),patch('oci_lenz.visual_review.request_json',return_value=response),redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
                 main()
-            self.assertEqual(json.loads((out/'skill-layout.json').read_text()),self.plan)
-            self.assertEqual(next(out.glob('*.drawio')).read_text(encoding='utf-8'),apply_design(self.snapshot,self.plan))
+            self.assertEqual(json.loads((out/'skill-layout.json').read_text()),plan)
+            self.assertEqual(next(out.glob('*.drawio')).read_text(encoding='utf-8'),apply_design(snapshot,plan))
             review=json.loads((out/'visual-review.json').read_text())
             validation=json.loads((out/'validation.json').read_text())
             self.assertFalse(review['decisions'][0]['accepted'])

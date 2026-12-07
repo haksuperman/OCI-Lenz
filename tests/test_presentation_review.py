@@ -33,7 +33,9 @@ class PresentationReviewTests(unittest.TestCase):
         self.assertIn('textOpacity=0',cell.get('style'))
 
     def test_cli_runs_visual_review_for_fresh_ai_but_not_replay(self):
-        s=sample();scene=make_scene(prepare_display(s),view='overview')
+        s=sample();snapshot=prepare_display(s)
+        snapshot['presentation']['standard_overview']=True
+        scene=make_scene(snapshot,view='overview')
         plan={'version':3,'overview':seed_plan(scene)}
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);snapshot=root/'snapshot.json';snapshot.write_text(json.dumps(s))

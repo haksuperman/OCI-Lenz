@@ -27,7 +27,7 @@ def network_groups(nodes,edges,aliases):
                 elif network_type=='REMOTE_PEERING_CONNECTION' or endpoint_kind=='rpc':above.add(endpoint)
             for member in sorted(aliases):
                 member_kind=nodes.get(member,{}).get('kind')
-                if member_kind=='ipsec' and resolve(nodes[member].get('drg_id'))==key:
+                if member_kind=='ipsec' and (resolve(nodes[member].get('drg_id'))==key or target(member,'drg_id')==key):
                     right.add(member);cpe=resolve(nodes[member].get('cpe_id'))
                     if cpe:right.add(cpe)
                     right.update(t for t in aliases if nodes.get(t,{}).get('kind')=='ipsec_tunnel' and target(t,'ipsec_id')==member)
@@ -69,9 +69,15 @@ def direction_issues(scene,boxes):
         if group['kind']!='drg' or group['drg'] not in boxes:continue
         drg=boxes[group['drg']];gap=group['branch_gap']
         for key in group['vcns']:
-            if key in boxes and boxes[key]['x']+boxes[key]['width']>drg['x']-gap:issues.append('DRG vcns must be left '+key+' '+group['drg'])
+            if key in boxes:
+                vcn=boxes[key]
+                wrong=vcn['x']<drg['x']+drg['width']+gap if group.get('mirrored') else vcn['x']+vcn['width']>drg['x']-gap
+                if wrong:issues.append(('DRG vcns must be right ' if group.get('mirrored') else 'DRG vcns must be left ')+key+' '+group['drg'])
         for key in group['ipsec_members']:
-            if key in boxes and boxes[key]['x']<drg['x']+drg['width']+gap:issues.append('DRG ipsec_members must be right '+key+' '+group['drg'])
+            if key in boxes:
+                vpn=boxes[key]
+                wrong=vpn['x']+vpn['width']>drg['x']-gap if group.get('mirrored') else vpn['x']<drg['x']+drg['width']+gap
+                if wrong:issues.append(('DRG ipsec_members must be left ' if group.get('mirrored') else 'DRG ipsec_members must be right ')+key+' '+group['drg'])
         for key in group['remote_members']:
             if key in boxes and boxes[key]['y']+boxes[key]['height']>drg['y']-gap:issues.append('DRG remote_members must be above '+key+' '+group['drg'])
         for key in group.get('fastconnect_members',[]):

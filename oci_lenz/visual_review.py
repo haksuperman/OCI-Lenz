@@ -110,6 +110,8 @@ def review_design(snapshot,plan,references,provider='codex',model=None,timeout=6
                     'Do not use tools, read files or spawn agents. Return only schema JSON.\nScene: '+json.dumps(scene['request'])+
                     '\nObjective quality: '+json.dumps(quality)+
                     '\nCurrent: '+json.dumps({k:current['overview'][k] for k in ('placements','routes')}))
+            from .ai import standard_layout_instructions
+            prompt+=standard_layout_instructions(scene)
             try:result=request_json(prompt,REVIEW_SCHEMA,[*references,preview],provider=provider,model=model,timeout=timeout)
             except (TimeoutError,subprocess.TimeoutExpired):raise VisualReviewTimeout('visual review timed out') from None
         if not isinstance(result.get('acceptable'),bool) or any(issue not in ISSUES for issue in result.get('issues',[])):
